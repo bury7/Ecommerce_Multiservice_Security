@@ -30,3 +30,7 @@ def lines(session: SessionBase) -> list[tuple[Product, int]]:
 
 def total(session: SessionBase) -> Decimal:
     return sum((product.price * quantity for product, quantity in lines(session)), Decimal(0))
+
+
+def clear(session: SessionBase) -> None:
+    session["cart"] = {}

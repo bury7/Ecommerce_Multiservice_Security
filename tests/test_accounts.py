@@ -117,3 +117,23 @@ def test_forwarded_ip_is_trusted_only_on_railway(monkeypatch, rf):
     assert client_ip(request) == "127.0.0.1"
     monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
     assert client_ip(request) == "203.0.113.9"
+
+
+def test_login_events_are_logged_without_the_password(client, seeded, caplog):
+    login = {"username": "customer", "password": "wr0ng-secret"}
+    client.post("/accounts/login/", login)
+    client.post("/accounts/login/", login | {"password": "customer-pass-9!"})
+    assert "login failed for 'customer' from 127.0.0.1" in caplog.text
+    assert "login succeeded for 'customer' from 127.0.0.1" in caplog.text
+    assert "wr0ng-secret" not in caplog.text and "customer-pass-9!" not in caplog.text
+
+
+def test_username_cannot_forge_a_log_line(client, seeded, caplog):
+    client.post("/accounts/login/", {"username": "x\nERROR order 1 paid", "password": "y"})
+    assert not any("\n" in record.getMessage() for record in caplog.records)
+
+
+def test_lockout_is_logged(client, seeded, caplog):
+    for _ in range(5):
+        client.post("/accounts/login/", {"username": "customer", "password": "wrong"})
+    assert "login locked for 'customer' from 127.0.0.1" in caplog.text

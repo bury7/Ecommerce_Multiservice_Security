@@ -16,3 +16,4 @@ from config.settings import *  # noqa: F403
 
 STORAGES = {"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
 WHITENOISE_AUTOREFRESH = True
+PASSWORD_HASHERS = ["tests.hashers.FastHasher"]

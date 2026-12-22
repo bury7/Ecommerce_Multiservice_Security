@@ -17,7 +17,12 @@
   </tbody>
   <tfoot><tr><th>Total</th><td></td><td class="num price">{{ total|floatformat:"2g" }}</td><td></td></tr></tfoot>
 </table>
-{% block actions %}{% endblock %}
+{% if user.is_authenticated %}
+<form method="post" action="{% url 'checkout' %}">{% csrf_token %}<button>Pay {{ total|floatformat:"2g" }} UAH</button></form>
+{% include "shop/_test_cards.html" %}
+{% else %}
+<p><a class="button" href="{% url 'login' %}?next={% url 'cart' %}">Log in to pay</a></p>
+{% endif %}
 {% else %}
 <p>Your cart is empty. <a href="{% url 'catalogue' %}">See all products</a></p>
 {% endif %}
