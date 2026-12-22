@@ -6,14 +6,21 @@ from django.db import models
 
 
 class Product(models.Model):
+    class Category(models.TextChoices):
+        SIGN_IN = "sign-in", "Sign-in"
+        PRIVACY = "privacy", "Privacy"
+        LOCKS = "locks", "Locks"
+
     class Art(models.TextChoices):
-        KEY = "key"
-        LOCK = "lock"
-        CAMERA = "camera"
-        CABLE = "cable"
-        WALLET = "wallet"
-        BOOK = "book"
-        TAG = "tag"
+        KEY = "key", "Security key"
+        SPARE = "spare", "Spare key"
+        COVER = "cover", "Webcam cover"
+        BLOCKER = "blocker", "Data blocker"
+        CABLE = "cable", "Cable lock"
+        WALLET = "wallet", "Wallet"
+        NOTEBOOK = "notebook", "Notebook"
+        PADLOCK = "padlock", "Padlock"
+        TAG = "tag", "Price tag"
 
     name = models.CharField(max_length=100)
     slug = models.SlugField(unique=True)
@@ -26,6 +33,7 @@ class Product(models.Model):
     )
     stock = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    category = models.CharField(max_length=10, choices=Category.choices)
     art = models.CharField(max_length=10, choices=Art.choices, default=Art.TAG)
 
     class Meta:

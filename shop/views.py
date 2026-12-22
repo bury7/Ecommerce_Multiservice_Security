@@ -37,13 +37,19 @@ def catalogue(request: HttpRequest) -> HttpResponse:
     form = SearchForm(request.GET)
     products = Product.objects.none()
     if form.is_valid():
-        q = form.cleaned_data["q"]
+        q, category = form.cleaned_data["q"], form.cleaned_data["category"]
         products = Product.objects.filter(
             Q(name__icontains=q) | Q(description__icontains=q), is_active=True
         )
-    return render(
-        request, "shop/catalogue.html", {"products": products, "q": request.GET.get("q", "")}
-    )
+        if category:
+            products = products.filter(category=category)
+    context = {
+        "products": products,
+        "q": request.GET.get("q", ""),
+        "category": request.GET.get("category", ""),
+        "categories": Product.Category.choices,
+    }
+    return render(request, "shop/catalogue.html", context)
 
 
 @require_safe

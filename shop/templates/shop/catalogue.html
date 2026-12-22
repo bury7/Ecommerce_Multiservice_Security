@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="intro">
-  <h1>Small things that keep you safe</h1>
-  <form class="search" role="search">
-    <label for="q">Search products</label>
-    <div class="row"><input id="q" type="search" name="q" value="{{ q }}" maxlength="100"><button>Search</button></div>
-  </form>
-</section>
+<h1>{% if q %}{{ products|length }} result{{ products|length|pluralize }} for “{{ q|truncatechars:40 }}”{% else %}Small things that keep you safe{% endif %}</h1>
+<nav class="chips" aria-label="Categories">
+  <a href="{% querystring category=None %}"{% if not category %} aria-current="true"{% endif %}>All</a>
+  {% for value, label in categories %}<a href="{% querystring category=value %}"{% if value == category %} aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
 {% if products %}
 <ul class="grid">
   {% for product in products %}
   <li class="tile">
-    {% include "shop/_art.html" %}
+    <div class="frame">{% include "shop/_art.html" with morph=True %}{% if not product.stock %}<span class="flag">Sold out</span>{% elif product.stock < 5 %}<span class="flag">Only {{ product.stock }} left</span>{% endif %}</div>
     <h2><a href="{% url 'product' product.slug %}">{{ product.name }}</a></h2>
-    <p class="price">{{ product.price|floatformat:"2g" }} UAH{% if not product.stock %} <span class="muted">Sold out</span>{% endif %}</p>
+    <p class="muted clip">{{ product.description }}</p>
+    <p class="price">{{ product.price|floatformat:"2g" }} UAH</p>
   </li>
   {% endfor %}
 </ul>
 {% else %}
-<p>Nothing matches “{{ q|truncatechars:60 }}”. <a href="{% url 'catalogue' %}">See all products</a></p>
+<p>Nothing here matches. <a href="{% url 'catalogue' %}">See all products</a></p>
 {% endif %}
 {% endblock %}

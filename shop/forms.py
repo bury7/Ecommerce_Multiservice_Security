@@ -1,11 +1,12 @@
 from django import forms
 
 from shop.cart import MAX_QUANTITY
-from shop.models import Review
+from shop.models import Product, Review
 
 
 class SearchForm(forms.Form):
     q = forms.CharField(max_length=100, required=False)
+    category = forms.ChoiceField(choices=[("", "All"), *Product.Category.choices], required=False)
 
 
 class QuantityForm(forms.Form):

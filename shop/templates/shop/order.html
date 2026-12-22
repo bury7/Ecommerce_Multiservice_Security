@@ -2,7 +2,7 @@
 {% block title %}Order {{ order.pk }} · Keyhole{% endblock %}
 {% block content %}
 <h1>Order {{ order.pk }}</h1>
-<p class="notice"><strong>{{ order.get_status_display }}</strong>{% if order.status == "pending" %}. Your items are held for 15 minutes.{% endif %}</p>
+<p><span class="status {{ order.status }}">{{ order.get_status_display }}</span>{% if order.status == "pending" %} <span class="muted">Your items are held for 15 minutes.</span>{% endif %}</p>
 <table>
   <thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Price each, UAH</th></tr></thead>
   <tbody>

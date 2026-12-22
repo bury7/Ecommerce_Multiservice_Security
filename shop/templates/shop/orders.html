@@ -10,7 +10,7 @@
     <tr>
       <td><a href="{% url 'order' order.pk %}">Order {{ order.pk }}</a></td>
       <td>{{ order.created_at|date:"j M Y, H:i" }}</td>
-      <td>{{ order.get_status_display }}</td>
+      <td><span class="status {{ order.status }}">{{ order.get_status_display }}</span></td>
       <td class="num">{{ order.total|floatformat:"2g" }}</td>
     </tr>
   {% endfor %}

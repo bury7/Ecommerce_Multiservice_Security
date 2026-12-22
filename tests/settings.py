@@ -19,7 +19,7 @@ os.environ.update(
     DEMO_ADMIN_PASSWORD="admin-pass-9!",
 )
 
-from config.settings import *  # noqa: F403
+from config.settings import *  # noqa: E402, F403
 
 STORAGES = {"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
 WHITENOISE_AUTOREFRESH = True

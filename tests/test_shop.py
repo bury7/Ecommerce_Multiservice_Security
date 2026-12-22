@@ -114,3 +114,16 @@ def test_cart_changes_need_csrf_token(product):
 
 def test_empty_cart_page(client, db):
     assert "Your cart is empty" in client.get("/cart/").text
+
+
+def test_category_filter_works_together_with_search(client, product):
+    page = client.get("/", {"category": "locks"})
+    assert {p.slug for p in page.context["products"]} == {"padlock", "cable-lock"}
+    page = client.get("/", {"category": "locks", "q": "steel"})
+    assert [p.slug for p in page.context["products"]] == ["cable-lock"]
+
+
+def test_unknown_category_shows_nothing(client, product):
+    response = client.get("/", {"category": "' OR 1=1 --"})
+    assert response.status_code == 200
+    assert not response.context["products"]
