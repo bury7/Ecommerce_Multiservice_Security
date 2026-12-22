@@ -18,6 +18,9 @@ HTTPS = SITE_URL.startswith("https://")
 ALLOWED_HOSTS = [urlsplit(SITE_URL).hostname or "localhost", "healthcheck.railway.app"]
 CSRF_TRUSTED_ORIGINS = [SITE_URL]
 
+# Some hosts only take one-line values, so "\\n" also counts as a line break.
+NOVAPAY_PRIVATE_KEY = os.environ.get("NOVAPAY_PRIVATE_KEY", "").replace("\\n", "\n")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -105,8 +108,8 @@ SECURE_CSP = {
     "base-uri": [CSP.NONE],
     "object-src": [CSP.NONE],
     "frame-ancestors": [CSP.NONE],
-    # The pay button posts to us and is then redirected to Flitt.
-    "form-action": [CSP.SELF, "https://pay.flitt.com"],
+    # The pay button posts to us and is then redirected to NovaPay.
+    "form-action": [CSP.SELF, "https://qecom.novapay.ua"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.

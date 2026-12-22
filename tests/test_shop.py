@@ -63,7 +63,7 @@ def test_cart_adds_up_quantities_and_total(client, product):
     add(client, product, quantity=1)
     assert cart.lines(client.session) == [(product, 3)]
     assert cart.total(client.session) == product.price * 3
-    assert "105.00" in client.get("/cart/").text
+    assert "4,350.00" in client.get("/cart/").text
 
 
 @pytest.mark.parametrize("quantity", ["0", "-1", "abc", "", "1.5", str(10**9), "9" * 5000])

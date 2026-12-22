@@ -14,7 +14,7 @@ urlpatterns = [
     path("orders/", views.order_list, name="orders"),
     path("orders/<int:order_id>/", views.order_detail, name="order"),
     path("orders/<int:order_id>/pay/", views.order_pay, name="order-pay"),
-    path("orders/<int:order_id>/return/", views.order_return, name="order-return"),
+    path("orders/<int:order_id>/cancel/", views.order_cancel, name="order-cancel"),
     path("accounts/login/", LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
     path("accounts/register/", views.register, name="register"),

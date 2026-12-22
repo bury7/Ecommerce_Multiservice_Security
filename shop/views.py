@@ -9,7 +9,6 @@ from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from shop import cart, orders, payments
@@ -117,18 +116,18 @@ def checkout(request: HttpRequest) -> HttpResponse:
         messages.error(request, str(error))
         return redirect("cart")
     except orders.UnpaidOrderExists:
-        messages.error(request, "Pay for this order first, or wait until it expires.")
+        messages.error(request, "Pay for this order or cancel it before you place a new one.")
         unpaid = get_object_or_404(Order, user=request.user, status=Order.Status.PENDING)
         return redirect("order", order_id=unpaid.pk)
-    return_url = settings.SITE_URL + reverse("order-return", args=[order.pk])
+    return_url = settings.SITE_URL + reverse("order", args=[order.pk])
     try:
-        order.payment_url = payments.create_page(order, return_url)
+        order.payment_ref, order.payment_url = payments.create_page(order, return_url)
     except payments.PaymentError as error:
         logger.warning("order %s: no payment page: %s", order.pk, error)
         orders.release(order)
         messages.error(request, "The payment service is not responding. Please try again.")
         return redirect("cart")
-    order.save(update_fields=["payment_url"])
+    order.save(update_fields=["payment_ref", "payment_url"])
     cart.clear(request.session)
     return redirect(order.payment_url)
 
@@ -160,11 +159,14 @@ def order_pay(request: HttpRequest, order_id: int) -> HttpResponse:
     return redirect("order", order_id=order.pk)
 
 
-@csrf_exempt
-@require_http_methods(["GET", "POST"])
-def order_return(request: HttpRequest, order_id: int) -> HttpResponse:
-    """Flitt sends the browser back here with a cross-site POST. Its content is ignored."""
-    return redirect("order", order_id=order_id)
+@require_POST
+@login_required
+def order_cancel(request: HttpRequest, order_id: int) -> HttpResponse:
+    order = _own_order(request, order_id)
+    orders.cancel(order)
+    if order.status == Order.Status.PENDING:
+        messages.error(request, "The order could not be cancelled right now. Please try again.")
+    return redirect("order", order_id=order.pk)
 
 
 def _own_order(request: HttpRequest, order_id: int) -> Order:

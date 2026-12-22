@@ -2,7 +2,15 @@
 
 import os
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+# A throwaway key: the tests never talk to the real NovaPay.
+_key = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+)
 os.environ.update(
+    NOVAPAY_PRIVATE_KEY=_key.decode().replace("\n", "\\n"),
     SECRET_KEY="test-only-key-that-is-long-enough-to-pass-the-deploy-check-0123456789",
     DEBUG="0",
     SITE_URL="https://testserver",

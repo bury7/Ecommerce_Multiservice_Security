@@ -1,62 +1,85 @@
-"""The two Flitt calls the shop needs: open a payment page and ask what happened to it."""
+"""The NovaPay calls the shop needs: open a payment page, ask what happened to it, close it."""
 
-import hashlib
+import base64
+import json
+from typing import cast
 
 import httpx
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from django.conf import settings
 
-from shop.models import Order
+from shop.models import Order, OrderItem
 
-# Flitt publishes this test merchant and its key for everyone: https://docs.flitt.com/api/testing/
-# It takes only dummy cards. The key protects nothing, so the shop never trusts a signature or a
-# message from the browser. It always asks Flitt over HTTPS.
-MERCHANT_ID = "1549901"
-PUBLIC_TEST_KEY = "test"
-API = "https://pay.flitt.com/api"
-CURRENCY = "USD"  # The test merchant refuses UAH.
+# NovaPay's public test merchant takes only dummy cards. Its private key is published for everyone at
+# https://novapay.readme.io/reference/authentication, so the shop checks every detail of a payment.
+API = "https://api-qecom.novapay.ua/v1"
+MERCHANT_ID = "2"
 LIFETIME_MINUTES = 15
 
 
 class PaymentError(Exception):
-    """Flitt could not be reached or refused the request."""
+    """NovaPay could not be reached or refused the request."""
 
 
-def create_page(order: Order, return_url: str) -> str:
-    """Return the address of a page where this order can be paid for the next 15 minutes."""
-    answer = _call(
-        "checkout/url/",
-        order_id=str(order.payment_ref),
-        order_desc=f"Keyhole order {order.pk}",
-        amount=cents(order),
-        currency=CURRENCY,
-        lifetime=str(LIFETIME_MINUTES * 60),
-        response_url=return_url,
+def create_page(order: Order, return_url: str) -> tuple[str, str]:
+    """Return the payment reference and the address of the page where the order can be paid."""
+    session = _call(
+        "session",
+        client_phone="+380000000000",  # Required, but customers' numbers are none of its business.
+        success_url=return_url,
+        fail_url=return_url,
+        success_redirect_timeout=3,
     )
+    items = OrderItem.objects.filter(order=order)
     try:
-        return answer["checkout_url"]
+        payment = _call(
+            "payment",
+            session_id=session["id"],
+            external_id=external_id(order),
+            amount=float(order.total),
+            products=[
+                {"description": i.name, "count": i.quantity, "price": float(i.unit_price)}
+                for i in items
+            ],
+        )
+        return session["id"], payment["url"]
     except KeyError:
-        raise PaymentError("Flitt returned no payment page") from None
+        raise PaymentError("NovaPay returned no payment page") from None
 
 
 def get_status(order: Order) -> dict:
-    return _call("status/order_id", order_id=str(order.payment_ref))
+    return _call("get-status", session_id=order.payment_ref)
 
 
-def cents(order: Order) -> str:
-    return str(int(order.total * 100))
+def close_page(order: Order) -> None:
+    """Make the order impossible to pay. NovaPay refuses if it is already paid."""
+    _call("expire", session_id=order.payment_ref)
 
 
-def _call(path: str, **data: str) -> dict:
-    data["merchant_id"] = MERCHANT_ID
-    text = "|".join([PUBLIC_TEST_KEY] + [data[key] for key in sorted(data)])
-    # Flitt's protocol fixes the algorithm.
-    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
-    data["signature"] = hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
+def external_id(order: Order) -> str:
+    return f"keyhole-{order.pk}"
+
+
+def _call(path: str, **data) -> dict:
+    body = json.dumps({"merchant_id": MERCHANT_ID} | data).encode()
     try:
-        response = httpx.post(f"{API}/{path}", json={"request": data}, timeout=10)
+        pem = settings.NOVAPAY_PRIVATE_KEY.encode()
+        key = cast(rsa.RSAPrivateKey, serialization.load_pem_private_key(pem, password=None))
+    except ValueError, UnsupportedAlgorithm:
+        raise PaymentError("NOVAPAY_PRIVATE_KEY is missing or not a valid key") from None
+    signature = key.sign(body, padding.PKCS1v15(), hashes.SHA256())
+    headers = {
+        "Content-Type": "application/json",
+        "x-sign": base64.b64encode(signature).decode(),
+    }
+    try:
+        response = httpx.post(f"{API}/{path}", content=body, headers=headers, timeout=10)
         response.raise_for_status()
-        answer = response.json()["response"]
-        if answer["response_status"] != "success":
-            raise PaymentError(f"Flitt refused the request, code {answer.get('error_code')}")
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
-        raise PaymentError(f"Flitt call failed: {type(error).__name__}") from None
-    return answer
+        answer = response.json()
+    except httpx.HTTPStatusError as error:
+        raise PaymentError(f"NovaPay answered {error.response.status_code} to {path}") from None
+    except (httpx.HTTPError, ValueError) as error:
+        raise PaymentError(f"NovaPay call {path} failed: {type(error).__name__}") from None
+    return answer if isinstance(answer, dict) else {}
