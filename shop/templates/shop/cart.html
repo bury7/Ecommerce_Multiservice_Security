@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Cart · Keyhole{% endblock %}
+{% block content %}
+<h1>Cart</h1>
+{% if lines %}
+<table>
+  <thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Price, UAH</th><td></td></tr></thead>
+  <tbody>
+  {% for product, quantity, price in lines %}
+    <tr>
+      <td><a href="{% url 'product' product.slug %}">{{ product.name }}</a></td>
+      <td class="num">{{ quantity }}</td>
+      <td class="num">{{ price|floatformat:"2g" }}</td>
+      <td class="num"><form method="post" action="{% url 'cart-remove' product.pk %}">{% csrf_token %}<button class="link" aria-label="Remove {{ product.name }}">Remove</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th>Total</th><td></td><td class="num price">{{ total|floatformat:"2g" }}</td><td></td></tr></tfoot>
+</table>
+{% block actions %}{% endblock %}
+{% else %}
+<p>Your cart is empty. <a href="{% url 'catalogue' %}">See all products</a></p>
+{% endif %}
+{% endblock %}

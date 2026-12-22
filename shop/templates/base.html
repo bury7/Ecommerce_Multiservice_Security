@@ -13,6 +13,7 @@
     <a class="brand" href="{% url 'catalogue' %}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M10 11h4l2 11H8z"/></svg>Keyhole</a>
     <nav aria-label="Main">
+      <a href="{% url 'cart' %}">Cart{% if request.session.cart %} ({{ request.session.cart|length }}){% endif %}</a>
       {% if user.is_authenticated %}
         {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Log out {{ user.username }}</button></form>
