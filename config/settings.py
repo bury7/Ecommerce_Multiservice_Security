@@ -141,5 +141,6 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": "INFO"},
     # httpx logs every request URL at INFO, which would include Stripe session IDs.
-    "loggers": {"httpx": {"level": "WARNING"}},
+    # shop.security_log covers logins; axes masks the username and address.
+    "loggers": {"httpx": {"level": "WARNING"}, "axes": {"level": "ERROR"}},
 }
