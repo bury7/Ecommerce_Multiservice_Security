@@ -5,7 +5,7 @@ from shop.models import Order, OrderItem, Product, Review
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("name", "price", "stock", "is_active")
+    list_display = ("name", "category", "price", "stock", "is_active")
     prepopulated_fields = {"slug": ("name",)}
 
 

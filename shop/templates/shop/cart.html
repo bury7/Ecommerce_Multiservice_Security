@@ -8,7 +8,7 @@
   <tbody>
   {% for product, quantity, price in lines %}
     <tr>
-      <td><a href="{% url 'product' product.slug %}">{{ product.name }}</a></td>
+      <td class="item">{% include "shop/_art.html" %}<a href="{% url 'product' product.slug %}">{{ product.name }}</a></td>
       <td class="num">{{ quantity }}</td>
       <td class="num">{{ price|floatformat:"2g" }}</td>
       <td class="num"><form method="post" action="{% url 'cart-remove' product.pk %}">{% csrf_token %}<button class="link" aria-label="Remove {{ product.name }}">Remove</button></form></td>

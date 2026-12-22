@@ -12,7 +12,7 @@ from django.conf import settings
 
 from shop.models import Order, OrderItem
 
-# NovaPay's public test merchant takes only dummy cards. Its private key is published for everyone at
+# NovaPay's public test merchant takes only dummy cards. Its private key is published at
 # https://novapay.readme.io/reference/authentication, so the shop checks every detail of a payment.
 API = "https://api-qecom.novapay.ua/v1"
 MERCHANT_ID = "2"
