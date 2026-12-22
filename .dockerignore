@@ -1,0 +1,9 @@
+*
+!config
+!shop
+!manage.py
+!entrypoint.sh
+!pyproject.toml
+!uv.lock
+!.python-version
+**/__pycache__
