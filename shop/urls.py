@@ -5,6 +5,11 @@ from shop import views
 
 urlpatterns = [
     path("", views.catalogue, name="catalogue"),
+    path("product/<slug:slug>/", views.product, name="product"),
+    path("product/<slug:slug>/review/", views.review, name="review"),
+    path("cart/", views.show_cart, name="cart"),
+    path("cart/add/<int:product_id>/", views.cart_add, name="cart-add"),
+    path("cart/remove/<int:product_id>/", views.cart_remove, name="cart-remove"),
     path("accounts/login/", LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
     path("accounts/register/", views.register, name="register"),

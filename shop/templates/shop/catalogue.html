@@ -1,5 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Small things that keep you safe</h1>
-<ul>{% for product in products %}<li>{{ product.name }}</li>{% endfor %}</ul>
+<section class="intro">
+  <h1>Small things that keep you safe</h1>
+  <form class="search" role="search">
+    <label for="q">Search products</label>
+    <div class="row"><input id="q" type="search" name="q" value="{{ q }}" maxlength="100"><button>Search</button></div>
+  </form>
+</section>
+{% if products %}
+<ul class="grid">
+  {% for product in products %}
+  <li class="tile">
+    {% include "shop/_art.html" %}
+    <h2><a href="{% url 'product' product.slug %}">{{ product.name }}</a></h2>
+    <p class="price">{{ product.price|floatformat:"2g" }} UAH{% if not product.stock %} <span class="muted">Sold out</span>{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nothing matches “{{ q|truncatechars:60 }}”. <a href="{% url 'catalogue' %}">See all products</a></p>
+{% endif %}
 {% endblock %}

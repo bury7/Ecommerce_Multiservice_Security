@@ -1,0 +1,32 @@
+"""The cart keeps product IDs and quantities in the session. Prices come from the database."""
+
+from decimal import Decimal
+
+from django.contrib.sessions.backends.base import SessionBase
+
+from shop.models import Product
+
+MAX_QUANTITY = 99
+
+
+def add(session: SessionBase, product_id: int, quantity: int) -> None:
+    items = session.get("cart", {})
+    key = str(product_id)
+    items[key] = min(items.get(key, 0) + quantity, MAX_QUANTITY)
+    session["cart"] = items
+
+
+def remove(session: SessionBase, product_id: int) -> None:
+    items = session.get("cart", {})
+    items.pop(str(product_id), None)
+    session["cart"] = items
+
+
+def lines(session: SessionBase) -> list[tuple[Product, int]]:
+    items = session.get("cart", {})
+    products = Product.objects.filter(pk__in=items, is_active=True)
+    return [(product, items[str(product.pk)]) for product in products]
+
+
+def total(session: SessionBase) -> Decimal:
+    return sum((product.price * quantity for product, quantity in lines(session)), Decimal(0))
