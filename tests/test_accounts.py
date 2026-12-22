@@ -103,12 +103,6 @@ def test_app_refuses_to_start_without_secret_key():
     assert result.returncode != 0 and "SECRET_KEY" in result.stderr
 
 
-def test_app_refuses_live_stripe_key():
-    result = start_app(DEBUG="1", STRIPE_SECRET_KEY="sk_live_abc")
-    assert result.returncode != 0 and "test key" in result.stderr
-    assert "sk_live_abc" not in result.stderr
-
-
 def test_forwarded_ip_is_trusted_only_on_railway(monkeypatch, rf):
     from config.ip import client_ip
 

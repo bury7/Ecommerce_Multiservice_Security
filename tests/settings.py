@@ -7,7 +7,6 @@ os.environ.update(
     DEBUG="0",
     SITE_URL="https://testserver",
     DATABASE_PATH=":memory:",
-    STRIPE_SECRET_KEY="sk_test_unit",
     DEMO_CUSTOMER_PASSWORD="customer-pass-9!",
     DEMO_ADMIN_PASSWORD="admin-pass-9!",
 )

@@ -66,5 +66,3 @@ table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; }
 th, td { text-align: left; padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--line); }
 td form { margin: 0; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; }
-.actions form { margin: 0; }

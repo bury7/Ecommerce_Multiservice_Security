@@ -1,66 +1,62 @@
-"""The three Stripe Checkout calls the shop needs."""
+"""The two Flitt calls the shop needs: open a payment page and ask what happened to it."""
 
-import time
+import hashlib
 
 import httpx
-from django.conf import settings
 
-from shop.models import Order, OrderItem
+from shop.models import Order
 
-API = "https://api.stripe.com/v1/checkout/sessions"
-CURRENCY = "uah"
-SESSION_MINUTES = 31  # Stripe's minimum is 30, counted on its own clock.
+# Flitt publishes this test merchant and its key for everyone: https://docs.flitt.com/api/testing/
+# It takes only dummy cards. The key protects nothing, so the shop never trusts a signature or a
+# message from the browser. It always asks Flitt over HTTPS.
+MERCHANT_ID = "1549901"
+PUBLIC_TEST_KEY = "test"
+API = "https://pay.flitt.com/api"
+CURRENCY = "USD"  # The test merchant refuses UAH.
+LIFETIME_MINUTES = 15
 
 
 class PaymentError(Exception):
-    """Stripe could not be reached or refused the request."""
+    """Flitt could not be reached or refused the request."""
 
 
-def create_session(order: Order, return_url: str) -> tuple[str, str]:
-    data = {
-        "mode": "payment",
-        "payment_method_types[0]": "card",
-        "adaptive_pricing[enabled]": "false",
-        "client_reference_id": str(order.pk),
-        "success_url": return_url,
-        "cancel_url": return_url,
-        "expires_at": str(int(time.time()) + SESSION_MINUTES * 60),
-    }
-    for i, item in enumerate(OrderItem.objects.filter(order=order)):
-        line = f"line_items[{i}]"
-        data[f"{line}[quantity]"] = str(item.quantity)
-        data[f"{line}[price_data][currency]"] = CURRENCY
-        data[f"{line}[price_data][unit_amount]"] = str(int(item.unit_price * 100))
-        data[f"{line}[price_data][product_data][name]"] = item.name
-    session = _call("POST", API, data)
+def create_page(order: Order, return_url: str) -> str:
+    """Return the address of a page where this order can be paid for the next 15 minutes."""
+    answer = _call(
+        "checkout/url/",
+        order_id=str(order.payment_ref),
+        order_desc=f"Keyhole order {order.pk}",
+        amount=cents(order),
+        currency=CURRENCY,
+        lifetime=str(LIFETIME_MINUTES * 60),
+        response_url=return_url,
+    )
     try:
-        return session["id"], session["url"]
+        return answer["checkout_url"]
     except KeyError:
-        raise PaymentError("Stripe returned no payment page") from None
+        raise PaymentError("Flitt returned no payment page") from None
 
 
-def get_session(session_id: str) -> dict:
-    return _call("GET", f"{API}/{session_id}")
+def get_status(order: Order) -> dict:
+    return _call("status/order_id", order_id=str(order.payment_ref))
 
 
-def expire_session(session_id: str) -> dict:
-    return _call("POST", f"{API}/{session_id}/expire")
+def cents(order: Order) -> str:
+    return str(int(order.total * 100))
 
 
-def _call(method: str, url: str, data: dict[str, str] | None = None) -> dict:
-    headers = {
-        "Authorization": f"Bearer {settings.STRIPE_SECRET_KEY}",
-        "Stripe-Version": "2026-12-16.endive",
-    }
+def _call(path: str, **data: str) -> dict:
+    data["merchant_id"] = MERCHANT_ID
+    text = "|".join([PUBLIC_TEST_KEY] + [data[key] for key in sorted(data)])
+    # Flitt's protocol fixes the algorithm.
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+    data["signature"] = hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
     try:
-        response = httpx.request(method, url, data=data, headers=headers, timeout=10)
+        response = httpx.post(f"{API}/{path}", json={"request": data}, timeout=10)
         response.raise_for_status()
-        body = response.json()
-    except httpx.HTTPStatusError as error:
-        # Stripe's error text can quote the API key, so keep only the status code.
-        raise PaymentError(f"Stripe answered {error.response.status_code}") from None
-    except (httpx.HTTPError, ValueError) as error:
-        raise PaymentError(f"Stripe call failed: {type(error).__name__}") from None
-    if not isinstance(body, dict):
-        raise PaymentError("Stripe sent an unexpected answer")
-    return body
+        answer = response.json()["response"]
+        if answer["response_status"] != "success":
+            raise PaymentError(f"Flitt refused the request, code {answer.get('error_code')}")
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+        raise PaymentError(f"Flitt call failed: {type(error).__name__}") from None
+    return answer

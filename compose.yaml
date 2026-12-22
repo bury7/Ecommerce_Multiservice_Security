@@ -6,7 +6,6 @@ services:
     environment:
       SITE_URL: http://localhost:8000
       SECRET_KEY: ${SECRET_KEY:-local-only-key}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-local-customer-1}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-local-admin-1}
     volumes: ["data:/data"]

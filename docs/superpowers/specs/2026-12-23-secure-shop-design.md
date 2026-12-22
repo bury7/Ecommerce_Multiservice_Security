@@ -31,7 +31,7 @@ Microservices, Postgres, a separate frontend, email, real money, refunds, delive
 | Framework | Django has auth, roles, admin, CSRF and an ORM. Flask needs all of these assembled. | Django (proposed, accepted) |
 | Database | Postgres, or SQLite on a Railway volume | SQLite (student's decision) |
 | Vulnerable version | Public service, runtime flag, or separate branch | Separate branch, local only (student's decision). A flag would ship exploitable code to production. |
-| Payment | PayPal, LiqPay, monobank, Stripe | Stripe test mode (student's decision). Its test key reaches only a test account. monobank's test mode uses a personal bank token that can read balances and statements; PayPal's docs restrict developer accounts outside the US; LiqPay seems to need a registered shop. |
+| Payment | PayPal, LiqPay, monobank, Stripe, WayForPay, Flitt | Flitt's public test merchant. It needs no account, no secret and no real card, and has dummy cards that approve and decline. Stripe does not offer sign-up from Ukraine; monobank's test mode uses a personal bank token; LiqPay needs an account; WayForPay's public test merchant declined a dummy card. |
 
 ## How it works
 
@@ -40,15 +40,16 @@ admin* (staff user in the "Shop admin" group) manages products and views orders 
 cannot manage users. Two demo accounts are seeded with passwords from environment variables.
 
 **Shop.** Catalogue with search, product page with reviews, session cart, checkout, order history.
-Prices are in UAH.
+Prices are in USD, because Flitt's test merchant refuses UAH.
 
-**Payment.** The server computes the total from the database, reserves stock and creates a Stripe
-Checkout session valid for 30 minutes, the shortest Stripe allows. The customer pays on Stripe's page.
-The shop then asks Stripe for the session and marks the order paid only if payment status, amount,
-currency and order reference all match. Nothing the browser sends can mark an order as paid. On any
-error the order stays unpaid. An expired session cancels the order and returns its stock, and the
-customer can cancel an unpaid order. One unpaid order per customer. The app refuses to start with a
-live Stripe key.
+**Payment.** The server computes the total from the database, reserves stock and opens a Flitt payment
+page valid for 15 minutes. The customer pays there. The shop then asks Flitt for the order and marks
+it paid only if status, amount, currency and reference all match. Nothing the browser sends can mark
+an order as paid. On any error the order stays unpaid. When the page expires, the order is cancelled
+and its stock returned. One unpaid order per customer.
+
+Flitt's test key is public, so its signatures prove nothing and the shop never relies on them. A real
+shop would need its own merchant account and a secret key.
 
 **Hosting.** One Docker container, one Gunicorn worker with threads, SQLite on a volume at `/data`.
 Migrations run at start, because Railway volumes are not available to build or pre-deploy steps.

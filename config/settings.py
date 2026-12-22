@@ -18,12 +18,6 @@ HTTPS = SITE_URL.startswith("https://")
 ALLOWED_HOSTS = [urlsplit(SITE_URL).hostname or "localhost", "healthcheck.railway.app"]
 CSRF_TRUSTED_ORIGINS = [SITE_URL]
 
-STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
-if STRIPE_SECRET_KEY and "_test_" not in STRIPE_SECRET_KEY:
-    raise ImproperlyConfigured(
-        "STRIPE_SECRET_KEY must be a test key. This shop takes no real money."
-    )
-
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -111,8 +105,8 @@ SECURE_CSP = {
     "base-uri": [CSP.NONE],
     "object-src": [CSP.NONE],
     "frame-ancestors": [CSP.NONE],
-    # The pay button posts to us and is then redirected to Stripe.
-    "form-action": [CSP.SELF, "https://checkout.stripe.com"],
+    # The pay button posts to us and is then redirected to Flitt.
+    "form-action": [CSP.SELF, "https://pay.flitt.com"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.
@@ -140,7 +134,6 @@ LOGGING = {
     "formatters": {"plain": {"format": "{asctime} {levelname} {name} {message}", "style": "{"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": "INFO"},
-    # httpx logs every request URL at INFO, which would include Stripe session IDs.
     # shop.security_log covers logins; axes masks the username and address.
     "loggers": {"httpx": {"level": "WARNING"}, "axes": {"level": "ERROR"}},
 }

@@ -1,7 +1,7 @@
 """Every change of an order's status happens here, and only while the order is still pending."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib.sessions.backends.base import SessionBase
 from django.db import IntegrityError, transaction
@@ -49,43 +49,34 @@ def place(user_id: int | None, session: SessionBase) -> Order:
 
 
 def refresh(order: Order) -> None:
-    """Ask Stripe what happened to a pending order. On any error it stays pending."""
+    """Ask Flitt what happened to a pending order. On any error it stays pending."""
     if order.status != Status.PENDING:
         return
-    if not order.session_id:
+    if not order.payment_url:
         # Checkout stopped before the customer got a payment page, so nobody can have paid.
         if _is_old(order):
             release(order)
         return
     try:
-        session = payments.get_session(order.session_id)
+        payment = payments.get_status(order)
     except payments.PaymentError as error:
         logger.warning("order %s: payment check failed: %s", order.pk, error)
         return
-    if session.get("payment_status") == "paid":
-        expected = (int(order.total * 100), payments.CURRENCY, str(order.pk))
+    state = payment.get("order_status")
+    if state == "approved":
+        expected = (str(order.payment_ref), payments.cents(order), payments.CURRENCY)
         actual = (
-            session.get("amount_total"),
-            session.get("currency"),
-            session.get("client_reference_id"),
+            payment.get("order_id"),
+            str(payment.get("actual_amount")),
+            payment.get("currency"),
         )
         if actual != expected:
             logger.error("order %s: payment mismatch, got %s", order.pk, actual)
         elif _move(order, Status.PAID):
             logger.info("order %s paid", order.pk)
-    elif session.get("status") == "expired":
+    elif state in ("expired", "reversed") or (state == "declined" and _is_old(order)):
+        # A declined customer can try another card until the page expires.
         release(order)
-
-
-def cancel(order: Order) -> None:
-    """Close the payment page first, so a cancelled order can no longer be paid."""
-    if order.status == Status.PENDING and order.session_id:
-        try:
-            payments.expire_session(order.session_id)
-        except payments.PaymentError:
-            refresh(order)
-            return
-    release(order)
 
 
 def release(order: Order) -> None:
@@ -103,13 +94,17 @@ def _move(order: Order, status: Order.Status) -> bool:
     return bool(changed)
 
 
+def _cutoff() -> datetime:
+    # One spare minute, because Flitt starts counting slightly after we do.
+    return timezone.now() - timedelta(minutes=payments.LIFETIME_MINUTES + 1)
+
+
 def _is_old(order: Order) -> bool:
-    return timezone.now() - order.created_at > timedelta(minutes=payments.SESSION_MINUTES)
+    return order.created_at < _cutoff()
 
 
 def _release_abandoned() -> None:
     """Return the stock of orders whose payment page has expired."""
-    limit = timezone.now() - timedelta(minutes=payments.SESSION_MINUTES)
     # shortcut: checks 5 old orders per checkout, use a scheduled job if abandoned orders pile up.
-    for order in Order.objects.filter(status=Status.PENDING, created_at__lt=limit)[:5]:
+    for order in Order.objects.filter(status=Status.PENDING, created_at__lt=_cutoff())[:5]:
         refresh(order)

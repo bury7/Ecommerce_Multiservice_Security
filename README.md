@@ -3,7 +3,8 @@
 A small online shop for security gadgets, built with Django and SQLite. It is coursework for
 "Security of e-commerce and multiservice systems": build a shop, attack it, fix it, attack it again.
 
-Payments use Stripe's test mode. No real money moves and nothing is shipped.
+Payments use Flitt's public test merchant. No real money moves and nothing is shipped. Pay with
+`4444 5555 1111 6666`, or see a refusal with `4444 1111 5555 6666`, any future date and any CVV.
 
 ## Run it
 
@@ -31,13 +32,10 @@ Open http://localhost:8000. The local accounts are `customer` / `local-customer-
 | Variable | Meaning |
 |---|---|
 | `SECRET_KEY` | Django's signing key. Required unless `DEBUG=1`. |
-| `STRIPE_SECRET_KEY` | A Stripe **test** key. The app refuses to start with a live one. |
 | `SITE_URL` | Public address, for example `https://shop.example.com`. `https` turns on secure cookies and HSTS. |
 | `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD` | Passwords of the demo accounts. Set again at every start. |
 | `DATABASE_PATH` | SQLite file. In Docker it is `/data/db.sqlite3`. |
 | `DEBUG` | `1` for development only. |
-
-For Docker, put `STRIPE_SECRET_KEY=...` in a file named `.env` next to `compose.yaml`. Git ignores it.
 
 ## Roles
 
