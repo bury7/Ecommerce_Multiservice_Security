@@ -41,14 +41,14 @@ label { font-weight: 600; display: block; margin-bottom: 0.25rem; }
 
 .intro { display: grid; gap: 1rem 3rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); align-items: end; margin-bottom: 2.5rem; }
 .intro h1 { margin: 0; }
-.grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 2rem 1.25rem; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); }
+.grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 2rem 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 44%), 1fr)); }
 .tile { position: relative; }
 .tile h2 { font-size: 1.1rem; margin: 0.8rem 0 0.1rem; }
 .tile h2 a { text-decoration: none; }
 .tile h2 a::after { content: ""; position: absolute; inset: 0; }
 .tile:hover h2 a { text-decoration: underline; }
 .tile p { margin: 0; }
-.art { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 14%; border-radius: 0.5rem; background: var(--wash); }
+.art { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 14%; border-radius: 0.5rem; background: var(--wash); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .art.key { background: #ffe898; }
 .art.lock { background: #cfe5f2; }
 .art.camera { background: #f6d5c9; }
