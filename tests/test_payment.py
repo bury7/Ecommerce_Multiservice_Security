@@ -1,3 +1,5 @@
+import hashlib
+import json
 import logging
 from datetime import timedelta
 
@@ -7,17 +9,17 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
 
-from shop import cart, orders, payments
+from shop import cart, orders
 from shop.models import Order, Product
-from tests.fake_stripe import FakeStripe
+from tests.fake_flitt import FakeFlitt
 
 pytestmark = pytest.mark.django_db
 PAID, PENDING, CANCELLED = Order.Status.PAID, Order.Status.PENDING, Order.Status.CANCELLED
 
 
 @pytest.fixture(autouse=True)
-def stripe(monkeypatch):
-    fake = FakeStripe()
+def flitt(monkeypatch):
+    fake = FakeFlitt()
     monkeypatch.setattr(
         httpx.HTTPTransport, "handle_request", lambda _, request: fake.handle(request)
     )
@@ -26,7 +28,7 @@ def stripe(monkeypatch):
 
 @pytest.fixture
 def product(seeded):
-    return Product.objects.get(slug="padlock")  # 3 in stock, 350 UAH
+    return Product.objects.get(slug="padlock")  # 3 in stock, 9 USD
 
 
 @pytest.fixture
@@ -61,14 +63,18 @@ def view(client, order):
     return client.get(reverse("order", args=[order.pk]))
 
 
-def test_checkout_reserves_stock_and_sends_customer_to_stripe(customer, product, stripe):
+def test_checkout_reserves_stock_and_sends_customer_to_flitt(customer, product, flitt):
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
     response = customer.post("/checkout/")
     order = Order.objects.get()
-    assert response["Location"] == stripe.sessions[order.session_id]["url"]
+    assert (
+        response["Location"]
+        == order.payment_url
+        == f"https://pay.flitt.com/page/{order.payment_ref}"
+    )
     assert (order.status, order.total) == (PENDING, product.price * 2)
-    assert stripe.sessions[order.session_id]["amount_total"] == 70000
-    assert stripe.sessions[order.session_id]["success_url"].startswith("https://testserver/orders/")
+    assert flitt.orders[str(order.payment_ref)]["amount"] == "1800"
+    assert flitt.orders[str(order.payment_ref)]["currency"] == "USD"
     assert stock(product) == 1
     assert cart.lines(customer.session) == []
 
@@ -84,47 +90,20 @@ def test_checkout_with_empty_cart_creates_nothing(customer):
     assert not Order.objects.exists()
 
 
-def test_paid_session_marks_order_paid_without_the_return_redirect(customer, order, stripe):
-    stripe.pay(order.session_id)
+def test_paid_session_marks_order_paid_without_the_return_redirect(customer, order, flitt):
+    flitt.pay(order)
     assert "Paid" in customer.get("/orders/").text
     assert status(order) == PAID
 
 
-def test_return_from_stripe_without_paying_leaves_order_unpaid(customer, order):
+def test_return_from_flitt_without_paying_leaves_order_unpaid(customer, order):
     page = customer.get(reverse("order", args=[order.pk]), {"payment_status": "paid"}).text
     assert "Waiting for payment" in page
     assert status(order) == PENDING
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [{"amount_total": 1}, {"currency": "usd"}, {"client_reference_id": "999"}],
-)
-def test_mismatched_payment_is_not_accepted(customer, order, stripe, caplog, changes):
-    stripe.pay(order.session_id, **changes)
-    view(customer, order)
-    assert status(order) == PENDING
-    assert any(r.levelno >= logging.WARNING and "mismatch" in r.message for r in caplog.records)
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        httpx.ConnectTimeout("slow"),
-        httpx.Response(500, text="oops"),
-        httpx.Response(200, text="not json"),
-        httpx.Response(200, json=[]),
-    ],
-)
-def test_stripe_failure_never_marks_order_paid(customer, order, stripe, failure):
-    stripe.pay(order.session_id)
-    stripe.failure = failure
-    assert view(customer, order).status_code == 200
-    assert status(order) == PENDING
-
-
-def test_expired_session_cancels_order_and_returns_stock_once(customer, order, product, stripe):
-    stripe.sessions[order.session_id]["status"] = "expired"
+def test_expired_session_cancels_order_and_returns_stock_once(customer, order, product, flitt):
+    flitt.set(order, order_status="expired")
     view(customer, order)
     stale = Order.objects.get(pk=order.pk)
     stale.status = PENDING
@@ -144,8 +123,8 @@ def test_last_item_is_sold_once(customer, product):
     assert stock(product) == 0
 
 
-def test_stripe_down_at_checkout_returns_stock_and_keeps_cart(customer, product, stripe):
-    stripe.failure = httpx.ConnectError("down")
+def test_flitt_down_at_checkout_returns_stock_and_keeps_cart(customer, product, flitt):
+    flitt.failure = httpx.ConnectError("down")
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
     response = customer.post("/checkout/", follow=True)
     assert "try again" in response.text
@@ -162,44 +141,18 @@ def test_second_checkout_points_to_the_unpaid_order(customer, order, product):
     assert stock(product) == 1
 
 
-def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, product, stripe):
-    Order.objects.update(created_at=order.created_at - timedelta(minutes=32))
-    stripe.sessions[order.session_id]["status"] = "expired"
+def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, product, flitt):
+    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
+    flitt.set(order, order_status="expired")
     checkout(other_customer(), product, quantity=3)
     assert status(order) == CANCELLED
     assert stock(product) == 0
-
-
-def test_pay_button_reopens_the_same_stripe_page(customer, order, stripe):
-    response = customer.post(reverse("order-pay", args=[order.pk]))
-    assert response["Location"] == stripe.sessions[order.session_id]["url"]
-
-
-def test_customer_cancels_unpaid_order(customer, order, product, stripe):
-    customer.post(reverse("order-cancel", args=[order.pk]))
-    assert status(order) == CANCELLED
-    assert stripe.sessions[order.session_id]["status"] == "expired"
-    assert stock(product) == 3
-
-
-def test_cancelling_a_paid_order_marks_it_paid(customer, order, product, stripe):
-    stripe.pay(order.session_id)
-    customer.post(reverse("order-cancel", args=[order.pk]))
-    assert status(order) == PAID
-    assert stock(product) == 1
-
-
-def test_cancel_with_stripe_down_keeps_order(customer, order, stripe):
-    stripe.failure = httpx.ConnectError("down")
-    customer.post(reverse("order-cancel", args=[order.pk]))
-    assert status(order) == PENDING
 
 
 def test_other_customers_cannot_touch_an_order(order):
     bob = other_customer()
     assert view(bob, order).status_code == 404
     assert bob.post(reverse("order-pay", args=[order.pk])).status_code == 404
-    assert bob.post(reverse("order-cancel", args=[order.pk])).status_code == 404
     assert f"/orders/{order.pk}/" not in bob.get("/orders/").text
     assert status(order) == PENDING
 
@@ -212,22 +165,100 @@ def test_orders_need_login(order):
 
 def test_later_price_change_does_not_change_the_order(customer, order, product):
     Product.objects.update(price="999.00")
-    assert "700.00" in view(customer, order).text
+    assert "18.00" in view(customer, order).text
 
 
-def test_secret_key_is_sent_only_in_the_header(order, stripe):
-    for request in stripe.requests:
-        assert request.url.host == "api.stripe.com" and request.url.scheme == "https"
-        assert request.headers["Authorization"] == "Bearer sk_test_unit"
-        assert "sk_test_unit" not in str(request.url) + request.content.decode()
+@pytest.mark.parametrize(
+    "changes",
+    [{"actual_amount": "1"}, {"currency": "UZS"}, {"order_id": "someone-else"}],
+)
+def test_mismatched_payment_is_not_accepted(customer, order, flitt, caplog, changes):
+    flitt.pay(order, **changes)
+    view(customer, order)
+    assert status(order) == PENDING
+    assert any(r.levelno >= logging.WARNING and "mismatch" in r.message for r in caplog.records)
 
 
-def test_stripe_error_details_stay_out_of_logs_and_pages(customer, order, stripe, caplog):
-    stripe.failure = httpx.Response(401, json={"error": {"message": "Invalid key sk_test_unit"}})
-    assert "sk_test_unit" not in view(customer, order).text + caplog.text
+@pytest.mark.parametrize("answer", ["created", "processing", "something-new", None])
+def test_unfinished_payment_leaves_order_unpaid(customer, order, flitt, answer):
+    flitt.set(order, order_status=answer)
+    view(customer, order)
+    assert status(order) == PENDING
 
 
-def test_payment_error_is_raised_for_http_errors(stripe):
-    stripe.failure = httpx.Response(402, json={})
-    with pytest.raises(payments.PaymentError):
-        payments.get_session("cs_test_1")
+def test_declined_card_can_be_retried_until_the_page_expires(customer, order, product, flitt):
+    flitt.set(order, order_status="declined")
+    view(customer, order)
+    assert status(order) == PENDING
+    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
+    view(customer, order)
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+def test_refunded_payment_cancels_order(customer, order, product, flitt):
+    flitt.set(order, order_status="reversed")
+    view(customer, order)
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ConnectTimeout("slow"),
+        httpx.Response(500, text="oops"),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, json={"response": {"response_status": "failure"}}),
+    ],
+)
+def test_flitt_failure_never_marks_order_paid(customer, order, flitt, failure):
+    flitt.pay(order)
+    flitt.failure = failure
+    assert view(customer, order).status_code == 200
+    assert status(order) == PENDING
+
+
+def test_pay_button_reopens_the_same_payment_page(customer, order):
+    response = customer.post(reverse("order-pay", args=[order.pk]))
+    assert response["Location"] == order.payment_url
+
+
+def test_paid_order_cannot_be_paid_again(customer, order, flitt):
+    flitt.pay(order)
+    response = customer.post(reverse("order-pay", args=[order.pk]))
+    assert response["Location"] == reverse("order", args=[order.pk])
+
+
+def test_flitt_returns_the_customer_with_a_cross_site_post(order, flitt):
+    """The post carries no session and no CSRF token, and its content is never trusted."""
+    browser = Client(enforce_csrf_checks=True)
+    url = reverse("order-return", args=[order.pk])
+    response = browser.post(url, {"order_status": "approved", "amount": "1800"})
+    assert response["Location"] == reverse("order", args=[order.pk])
+    assert status(order) == PENDING
+
+
+def test_order_without_a_payment_page_is_released_once_old(customer, order, product):
+    Order.objects.update(payment_url="")
+    view(customer, order)
+    assert status(order) == PENDING
+    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
+    view(customer, order)
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+def test_request_is_signed_as_flitt_documents(order, flitt):
+    """The signature is SHA-1 over the key and the sorted values, joined by a pipe."""
+    data = json.loads(flitt.requests[0].content)["request"]
+    signature = data.pop("signature")
+    text = "|".join(["test"] + [str(data[key]) for key in sorted(data)])
+    assert signature == hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
+    assert data["response_url"] == f"https://testserver/orders/{order.pk}/return/"
+    assert flitt.requests[0].url.scheme == "https"
+
+
+def test_no_customer_data_is_sent_to_flitt(order, flitt):
+    assert "customer" not in flitt.requests[0].content.decode()

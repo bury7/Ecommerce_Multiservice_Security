@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -19,11 +20,10 @@ class Product(models.Model):
     slug = models.SlugField(unique=True)
     description = models.TextField()
     price = models.DecimalField(
-        "price, UAH",
+        "price, USD",
         max_digits=8,
         decimal_places=2,
-        # Stripe rejects payments below about 0.50 USD.
-        validators=[MinValueValidator(Decimal("50"))],
+        validators=[MinValueValidator(Decimal("1"))],
     )
     stock = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -58,7 +58,9 @@ class Order(models.Model):
     user = models.ForeignKey(User, models.PROTECT, related_name="orders")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     total = models.DecimalField(max_digits=10, decimal_places=2)
-    session_id = models.CharField(max_length=255, blank=True)
+    # Many people share Flitt's test merchant, so the reference has to be unique worldwide.
+    payment_ref = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    payment_url = models.URLField(max_length=500, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

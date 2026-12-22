@@ -16,15 +16,15 @@
 - English everywhere except `docs/report/`, which is in Ukrainian.
 - The repository is public: no secrets, tokens or demo passwords in git.
 - The `vulnerable` branch binds to 127.0.0.1 and is never deployed.
-- Environment variables: `SECRET_KEY`, `DEBUG`, `SITE_URL`, `DATABASE_PATH`, `STRIPE_SECRET_KEY`, `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD`. Documented in `README.md`.
-- Money is `Decimal` UAH in the database and integer kopiykas in Stripe calls.
-- Only Stripe test keys: startup fails if `STRIPE_SECRET_KEY` is set and does not contain `_test_`.
+- Environment variables: `SECRET_KEY`, `DEBUG`, `SITE_URL`, `DATABASE_PATH`, `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD`. Documented in `README.md`.
+- Money is `Decimal` USD in the database and integer cents in Flitt calls.
+- Payments use only Flitt's public test merchant.
 
 ## Review Focus
 
 - Customer pays, then closes the tab before returning: the order still becomes paid when next viewed (Task 3).
 - Two customers buy the last item at once: one succeeds, the other gets a clear message (Task 3).
-- Stripe is down or slow at checkout: stock is returned, the cart is kept, a message is shown (Task 3).
+- Flitt is down or slow at checkout: stock is returned, the cart is kept, a message is shown (Task 3).
 - Quantity is zero, negative, huge or not a number: rejected with 400 or a message, never a 500 (Task 2).
 - The container restarts or redeploys: accounts and orders survive, seeding creates no duplicates (Task 4).
 
@@ -35,8 +35,8 @@
 **Files:** Create `pyproject.toml`, `uv.lock`, `.python-version`, `manage.py`, `config/{settings,urls,wsgi}.py`, `shop/{models,admin,views,urls,forms}.py`, `shop/management/commands/seed.py`, `shop/templates/`, `shop/static/shop/style.css`, `tests/test_accounts.py`
 
 **Interfaces:**
-- Produces models: `Product(name, slug, description, price, stock, is_active)`; `Order(user, status, total, session_id, created_at)` with `Order.Status` = `PENDING | PAID | CANCELLED`; `OrderItem(order, product, name, unit_price, quantity)`; `Review(product, user, text, created_at)`.
-- Produces URL names: `catalogue`, `product`, `review`, `cart`, `cart-add`, `cart-remove`, `checkout`, `orders`, `order`, `order-pay`, `order-cancel`, `login`, `logout`, `register`, `healthz`.
+- Produces models: `Product(name, slug, description, price, stock, is_active)`; `Order(user, status, total, payment_ref, payment_url, created_at)` with `Order.Status` = `PENDING | PAID | CANCELLED`; `OrderItem(order, product, name, unit_price, quantity)`; `Review(product, user, text, created_at)`.
+- Produces URL names: `catalogue`, `product`, `review`, `cart`, `cart-add`, `cart-remove`, `checkout`, `orders`, `order`, `order-pay`, `order-return`, `login`, `logout`, `register`, `healthz`.
 - Produces command `seed`: products, the "Shop admin" group, users `customer` and `shopadmin`. Safe to run repeatedly.
 
 - [ ] **Step 1: Write failing tests** in `tests/test_accounts.py`: `customer` gets a 302 from `/admin/`; `shopadmin` can open the product list in admin but gets 403 for users; registering with password `12345678` is rejected; the sixth login after five failures is blocked, at both `/accounts/login/` and `/admin/login/`; `?next=https://evil.example` does not redirect off-site; running `seed` twice leaves the same row counts; `/healthz` returns 200.
@@ -58,24 +58,23 @@
 - [ ] **Step 4: Run** `uv run pytest`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: catalogue, reviews and cart`.
 
-### Task 3: Checkout and Stripe payment
+### Task 3: Checkout and Flitt payment
 
 **Files:** Create `shop/payments.py`, `shop/orders.py`, `tests/test_payment.py`; modify `shop/views.py`, templates
 
 **Interfaces:**
-- `payments.create_session(order: Order, return_url: str) -> tuple[str, str]` returns `(session_id, page_url)`: `POST /v1/checkout/sessions` with `mode=payment`, `payment_method_types[0]=card`, one `price_data` line per item in `uah`, `client_reference_id=str(order.pk)`, `success_url` and `cancel_url` set to `return_url`, `adaptive_pricing[enabled]=false`, `expires_at` 31 minutes ahead (the minimum is 30).
-- `payments.get_session(session_id: str) -> dict` and `payments.expire_session(session_id: str) -> dict`. All three use a 10-second timeout and raise `PaymentError` on any HTTP, network or JSON failure.
+- `payments.create_page(order: Order, return_url: str) -> str`: `POST /api/checkout/url/` with `order_id=str(order.payment_ref)`, amount in cents, `USD`, `lifetime=900`. Returns the payment page address.
+- `payments.get_status(order: Order) -> dict`: `POST /api/status/order_id`. Both use a 10-second timeout and raise `PaymentError` on any HTTP, network, JSON or API failure.
 - `orders.place(user, session) -> Order` raises `OutOfStock` or `UnpaidOrderExists`.
-- `orders.refresh(order) -> None` asks Stripe and updates a `PENDING` order.
+- `orders.refresh(order) -> None` asks Flitt and updates a `PENDING` order.
 - `orders.release(order) -> None` marks the order `CANCELLED` and returns stock exactly once.
-- `orders.cancel(order) -> None` expires the Stripe session first, then releases. If Stripe refuses, it calls `refresh` instead, so a paid order is never cancelled.
 
-- [ ] **Step 1: Write failing tests** with httpx's `MockTransport`: `payment_status=paid` with matching data marks the order `PAID`; a wrong amount, currency or reference leaves it `PENDING` and logs a warning; `PaymentError` leaves it `PENDING`; `status=expired` cancels it and returns stock once, even when called twice; the last item cannot be sold twice; a failed `create_session` cancels the order and keeps the cart; cancelling an already paid order marks it `PAID`; a customer cannot cancel another user's order; viewing a paid-but-not-returned order marks it `PAID`; another user's order returns 404; a second checkout with an unpaid order points to that order.
+- [ ] **Step 1: Write failing tests** with httpx's `MockTransport`: `approved` with matching data marks the order `PAID`; a wrong amount, currency or reference leaves it `PENDING` and logs a warning; `PaymentError` leaves it `PENDING`; `expired` cancels it and returns stock once, even when called twice; the last item cannot be sold twice; a failed `create_page` cancels the order and keeps the cart; Flitt's cross-site return post changes nothing; viewing a paid-but-not-returned order marks it `PAID`; another user's order returns 404; a second checkout with an unpaid order points to that order.
 - [ ] **Step 2: Run** `uv run pytest tests/test_payment.py`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Reserve stock with a conditional `filter(stock__gte=n).update(stock=F("stock") - n)` inside `transaction.atomic()`. Change status with `filter(pk=..., status=PENDING).update(...)` so each change happens once. Make HTTP calls outside transactions. `place` first refreshes `PENDING` orders older than 31 minutes. Log logins, failed logins, order changes and payment mismatches to stdout, without passwords or tokens.
+- [ ] **Step 3: Implement.** Reserve stock with a conditional `filter(stock__gte=n).update(stock=F("stock") - n)` inside `transaction.atomic()`. Change status with `filter(pk=..., status=PENDING).update(...)` so each change happens once. Make HTTP calls outside transactions. `place` first refreshes `PENDING` orders older than 16 minutes. Log logins, failed logins, order changes and payment mismatches to stdout, without passwords or tokens.
 - [ ] **Step 4: Run** `uv run pytest`. Expected: PASS.
-- [ ] **Step 5: Pay one order by hand** in the browser with card `4242 4242 4242 4242`, and try the declined card `4000 0000 0000 0002`. Expected: the first order shows as paid, the second stays unpaid.
-- [ ] **Step 6: Commit** `feat: checkout with Stripe`.
+- [ ] **Step 5: Pay one order by hand** in the browser with card `4444 5555 1111 6666`, and try the declined card `4444 1111 5555 6666`. Expected: the first order shows as paid, the second stays unpaid.
+- [ ] **Step 6: Commit** `feat: checkout with Flitt`.
 
 ### Task 4: Docker, CI and Railway
 
