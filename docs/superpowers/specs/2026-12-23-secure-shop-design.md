@@ -31,7 +31,7 @@ Microservices, Postgres, a separate frontend, email, real money, refunds, delive
 | Framework | Django has auth, roles, admin, CSRF and an ORM. Flask needs all of these assembled. | Django (proposed, accepted) |
 | Database | Postgres, or SQLite on a Railway volume | SQLite (student's decision) |
 | Vulnerable version | Public service, runtime flag, or separate branch | Separate branch, local only (student's decision). A flag would ship exploitable code to production. |
-| Payment | PayPal, LiqPay, monobank | monobank test token (proposed). Needs only a login with the bank's app; PayPal's docs restrict developer accounts outside the US; LiqPay needs a shop to be registered first. |
+| Payment | PayPal, LiqPay, monobank, Stripe | Stripe test mode (student's decision). Its test key reaches only a test account. monobank's test mode uses a personal bank token that can read balances and statements; PayPal's docs restrict developer accounts outside the US; LiqPay seems to need a registered shop. |
 
 ## How it works
 
@@ -42,11 +42,13 @@ cannot manage users. Two demo accounts are seeded with passwords from environmen
 **Shop.** Catalogue with search, product page with reviews, session cart, checkout, order history.
 Prices are in UAH.
 
-**Payment.** The server computes the total from the database, reserves stock and creates a monobank
-invoice valid for 15 minutes. The customer pays on monobank's page. The shop then asks monobank for
-the invoice status and marks the order paid only if status, amount, currency and reference all match.
-Nothing the browser sends can mark an order as paid. On any error the order stays unpaid. Expired
-or failed invoices cancel the order and return its stock. One unpaid order per customer.
+**Payment.** The server computes the total from the database, reserves stock and creates a Stripe
+Checkout session valid for 30 minutes, the shortest Stripe allows. The customer pays on Stripe's page.
+The shop then asks Stripe for the session and marks the order paid only if payment status, amount,
+currency and order reference all match. Nothing the browser sends can mark an order as paid. On any
+error the order stays unpaid. An expired session cancels the order and returns its stock, and the
+customer can cancel an unpaid order. One unpaid order per customer. The app refuses to start with a
+live Stripe key.
 
 **Hosting.** One Docker container, one Gunicorn worker with threads, SQLite on a volume at `/data`.
 Migrations run at start, because Railway volumes are not available to build or pre-deploy steps.
