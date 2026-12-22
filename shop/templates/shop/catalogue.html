@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Small things that keep you safe</h1>
+<ul>{% for product in products %}<li>{{ product.name }}</li>{% endfor %}</ul>
+{% endblock %}

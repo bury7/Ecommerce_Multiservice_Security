@@ -1,0 +1,42 @@
+[project]
+name = "keyhole-shop"
+version = "0.1.0"
+description = "A small, secure online shop: coursework on e-commerce security"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1.4",
+    "django-axes>=9.1.1",
+    "gunicorn>=27.0.1",
+    "httpx>=0.29.0",
+    "whitenoise>=6.12.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["shop/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ", "S", "SIM", "RUF"]
+ignore = ["RUF012"]  # Django options are plain class attributes
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[dependency-groups]
+dev = [
+    "django-stubs>=6.1.3",
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
