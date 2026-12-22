@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Log in · Keyhole{% endblock %}
+{% block content %}
+<form class="card narrow" method="post" action="{% url 'login' %}">
+  <h1>Log in</h1>
+  {% csrf_token %}
+  {{ form.as_p }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button>Log in</button>
+  <p>New here? <a href="{% url 'register' %}">Create an account</a></p>
+</form>
+{% endblock %}

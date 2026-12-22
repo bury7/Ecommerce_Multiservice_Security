@@ -1,0 +1,119 @@
+import os
+import subprocess
+import sys
+
+import pytest
+from django.contrib.auth.models import Group, User
+from django.core.management import call_command
+
+from shop.models import Product
+
+pytestmark = pytest.mark.django_db
+
+
+def start_app(**env):
+    return subprocess.run(
+        [sys.executable, "manage.py", "check"],
+        env={"PATH": os.environ["PATH"], **env},
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_customer_cannot_open_admin(customer):
+    assert customer.get("/admin/").status_code == 302
+
+
+def test_shop_admin_manages_products_but_not_users(shopadmin):
+    assert shopadmin.get("/admin/shop/product/").status_code == 200
+    assert shopadmin.get("/admin/auth/user/").status_code == 403
+
+
+def test_shop_admin_cannot_edit_orders(shopadmin):
+    assert shopadmin.get("/admin/shop/order/").status_code == 200
+    assert shopadmin.get("/admin/shop/order/add/").status_code == 403
+
+
+def test_registration_creates_a_plain_customer(client):
+    data = {"username": "olena", "password1": "long-enough-7x", "password2": "long-enough-7x"}
+    response = client.post("/accounts/register/", data | {"is_staff": "1", "is_superuser": "1"})
+    assert response.status_code == 302
+    user = User.objects.get(username="olena")
+    assert not user.is_staff and not user.is_superuser
+    assert client.get("/").context["user"] == user
+
+
+def test_registration_rejects_common_password(client):
+    data = {"username": "olena", "password1": "12345678", "password2": "12345678"}
+    assert client.post("/accounts/register/", data).status_code == 200
+    assert not User.objects.filter(username="olena").exists()
+
+
+@pytest.mark.parametrize("url", ["/accounts/login/", "/admin/login/"])
+def test_login_is_blocked_after_five_failures(seeded, client, url):
+    for _ in range(5):
+        client.post(url, {"username": "shopadmin", "password": "wrong"})
+    response = client.post(url, {"username": "shopadmin", "password": "admin-pass-9!"})
+    assert response.status_code == 429
+    assert "_auth_user_id" not in client.session
+
+
+def test_login_does_not_redirect_off_site(seeded, client):
+    response = client.post(
+        "/accounts/login/?next=https://evil.example/",
+        {"username": "customer", "password": "customer-pass-9!", "next": "https://evil.example/"},
+    )
+    assert response.status_code == 302
+    assert response["Location"] == "/"
+
+
+def test_logout_needs_post(customer):
+    assert customer.get("/accounts/logout/").status_code == 405
+
+
+def test_seed_twice_creates_no_duplicates(seeded):
+    before = (Product.objects.count(), User.objects.count(), Group.objects.count())
+    call_command("seed")
+    assert (Product.objects.count(), User.objects.count(), Group.objects.count()) == before
+    assert before[0] > 0 and before[1:] == (2, 1)
+
+
+def test_seed_keeps_admin_edits(seeded):
+    Product.objects.update(price="999.00")
+    call_command("seed")
+    assert not Product.objects.exclude(price="999.00").exists()
+
+
+def test_healthz(client):
+    assert client.get("/healthz").status_code == 200
+
+
+def test_security_headers(client):
+    response = client.get("/accounts/login/")
+    csp = response["Content-Security-Policy"]
+    assert "default-src 'self'" in csp and "unsafe-inline" not in csp
+    assert response["X-Frame-Options"] == "DENY"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert "max-age=" in response["Strict-Transport-Security"]
+    assert response.cookies["csrftoken"]["secure"]
+
+
+def test_app_refuses_to_start_without_secret_key():
+    result = start_app(DEBUG="0")
+    assert result.returncode != 0 and "SECRET_KEY" in result.stderr
+
+
+def test_app_refuses_live_stripe_key():
+    result = start_app(DEBUG="1", STRIPE_SECRET_KEY="sk_live_abc")
+    assert result.returncode != 0 and "test key" in result.stderr
+    assert "sk_live_abc" not in result.stderr
+
+
+def test_forwarded_ip_is_trusted_only_on_railway(monkeypatch, rf):
+    from config.ip import client_ip
+
+    request = rf.get("/", headers={"x-real-ip": "203.0.113.9"})
+    monkeypatch.delenv("RAILWAY_ENVIRONMENT", raising=False)
+    assert client_ip(request) == "127.0.0.1"
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
+    assert client_ip(request) == "203.0.113.9"
