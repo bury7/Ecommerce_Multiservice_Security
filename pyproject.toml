@@ -1,10 +1,11 @@
 [project]
 name = "keyhole-shop"
 version = "0.1.0"
-description = "A small, secure online shop: coursework on e-commerce security"
+description = "A small, secure online shop"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "cryptography>=51.0.1",
     "django>=6.1.4",
     "django-axes>=9.1.0",
     "gunicorn>=27.0.1",

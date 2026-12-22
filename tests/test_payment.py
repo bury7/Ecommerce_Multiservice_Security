@@ -1,25 +1,27 @@
-import hashlib
+import base64
 import json
 import logging
 from datetime import timedelta
 
 import httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
 
 from shop import cart, orders
 from shop.models import Order, Product
-from tests.fake_flitt import FakeFlitt
+from tests.fake_novapay import FakeNovaPay
 
 pytestmark = pytest.mark.django_db
 PAID, PENDING, CANCELLED = Order.Status.PAID, Order.Status.PENDING, Order.Status.CANCELLED
 
 
 @pytest.fixture(autouse=True)
-def flitt(monkeypatch):
-    fake = FakeFlitt()
+def novapay(monkeypatch):
+    fake = FakeNovaPay()
     monkeypatch.setattr(
         httpx.HTTPTransport, "handle_request", lambda _, request: fake.handle(request)
     )
@@ -28,7 +30,7 @@ def flitt(monkeypatch):
 
 @pytest.fixture
 def product(seeded):
-    return Product.objects.get(slug="padlock")  # 3 in stock, 9 USD
+    return Product.objects.get(slug="padlock")  # 3 in stock, 350 UAH
 
 
 @pytest.fixture
@@ -63,22 +65,6 @@ def view(client, order):
     return client.get(reverse("order", args=[order.pk]))
 
 
-def test_checkout_reserves_stock_and_sends_customer_to_flitt(customer, product, flitt):
-    customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
-    response = customer.post("/checkout/")
-    order = Order.objects.get()
-    assert (
-        response["Location"]
-        == order.payment_url
-        == f"https://pay.flitt.com/page/{order.payment_ref}"
-    )
-    assert (order.status, order.total) == (PENDING, product.price * 2)
-    assert flitt.orders[str(order.payment_ref)]["amount"] == "1800"
-    assert flitt.orders[str(order.payment_ref)]["currency"] == "USD"
-    assert stock(product) == 1
-    assert cart.lines(customer.session) == []
-
-
 def test_checkout_needs_login(client, product):
     client.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
     assert "/accounts/login/" in client.post("/checkout/")["Location"]
@@ -90,20 +76,20 @@ def test_checkout_with_empty_cart_creates_nothing(customer):
     assert not Order.objects.exists()
 
 
-def test_paid_session_marks_order_paid_without_the_return_redirect(customer, order, flitt):
-    flitt.pay(order)
+def test_paid_session_marks_order_paid_without_the_return_redirect(customer, order, novapay):
+    novapay.pay(order)
     assert "Paid" in customer.get("/orders/").text
     assert status(order) == PAID
 
 
-def test_return_from_flitt_without_paying_leaves_order_unpaid(customer, order):
+def test_return_from_novapay_without_paying_leaves_order_unpaid(customer, order):
     page = customer.get(reverse("order", args=[order.pk]), {"payment_status": "paid"}).text
     assert "Waiting for payment" in page
     assert status(order) == PENDING
 
 
-def test_expired_session_cancels_order_and_returns_stock_once(customer, order, product, flitt):
-    flitt.set(order, order_status="expired")
+def test_expired_session_cancels_order_and_returns_stock_once(customer, order, product, novapay):
+    novapay.set(order, status="expired")
     view(customer, order)
     stale = Order.objects.get(pk=order.pk)
     stale.status = PENDING
@@ -123,8 +109,8 @@ def test_last_item_is_sold_once(customer, product):
     assert stock(product) == 0
 
 
-def test_flitt_down_at_checkout_returns_stock_and_keeps_cart(customer, product, flitt):
-    flitt.failure = httpx.ConnectError("down")
+def test_novapay_down_at_checkout_returns_stock_and_keeps_cart(customer, product, novapay):
+    novapay.failure = httpx.ConnectError("down")
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
     response = customer.post("/checkout/", follow=True)
     assert "try again" in response.text
@@ -141,9 +127,9 @@ def test_second_checkout_points_to_the_unpaid_order(customer, order, product):
     assert stock(product) == 1
 
 
-def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, product, flitt):
+def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, product, novapay):
     Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
-    flitt.set(order, order_status="expired")
+    novapay.set(order, status="expired")
     checkout(other_customer(), product, quantity=3)
     assert status(order) == CANCELLED
     assert stock(product) == 0
@@ -152,6 +138,7 @@ def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, pr
 def test_other_customers_cannot_touch_an_order(order):
     bob = other_customer()
     assert view(bob, order).status_code == 404
+    assert bob.post(reverse("order-cancel", args=[order.pk])).status_code == 404
     assert bob.post(reverse("order-pay", args=[order.pk])).status_code == 404
     assert f"/orders/{order.pk}/" not in bob.get("/orders/").text
     assert status(order) == PENDING
@@ -165,42 +152,7 @@ def test_orders_need_login(order):
 
 def test_later_price_change_does_not_change_the_order(customer, order, product):
     Product.objects.update(price="999.00")
-    assert "18.00" in view(customer, order).text
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [{"actual_amount": "1"}, {"currency": "UZS"}, {"order_id": "someone-else"}],
-)
-def test_mismatched_payment_is_not_accepted(customer, order, flitt, caplog, changes):
-    flitt.pay(order, **changes)
-    view(customer, order)
-    assert status(order) == PENDING
-    assert any(r.levelno >= logging.WARNING and "mismatch" in r.message for r in caplog.records)
-
-
-@pytest.mark.parametrize("answer", ["created", "processing", "something-new", None])
-def test_unfinished_payment_leaves_order_unpaid(customer, order, flitt, answer):
-    flitt.set(order, order_status=answer)
-    view(customer, order)
-    assert status(order) == PENDING
-
-
-def test_declined_card_can_be_retried_until_the_page_expires(customer, order, product, flitt):
-    flitt.set(order, order_status="declined")
-    view(customer, order)
-    assert status(order) == PENDING
-    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
-    view(customer, order)
-    assert status(order) == CANCELLED
-    assert stock(product) == 3
-
-
-def test_refunded_payment_cancels_order(customer, order, product, flitt):
-    flitt.set(order, order_status="reversed")
-    view(customer, order)
-    assert status(order) == CANCELLED
-    assert stock(product) == 3
+    assert "700.00" in view(customer, order).text
 
 
 @pytest.mark.parametrize(
@@ -210,12 +162,12 @@ def test_refunded_payment_cancels_order(customer, order, product, flitt):
         httpx.Response(500, text="oops"),
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=[]),
-        httpx.Response(200, json={"response": {"response_status": "failure"}}),
+        httpx.Response(200, text="null"),
     ],
 )
-def test_flitt_failure_never_marks_order_paid(customer, order, flitt, failure):
-    flitt.pay(order)
-    flitt.failure = failure
+def test_novapay_failure_never_marks_order_paid(customer, order, novapay, failure):
+    novapay.pay(order)
+    novapay.failure = failure
     assert view(customer, order).status_code == 200
     assert status(order) == PENDING
 
@@ -225,23 +177,14 @@ def test_pay_button_reopens_the_same_payment_page(customer, order):
     assert response["Location"] == order.payment_url
 
 
-def test_paid_order_cannot_be_paid_again(customer, order, flitt):
-    flitt.pay(order)
+def test_paid_order_cannot_be_paid_again(customer, order, novapay):
+    novapay.pay(order)
     response = customer.post(reverse("order-pay", args=[order.pk]))
     assert response["Location"] == reverse("order", args=[order.pk])
 
 
-def test_flitt_returns_the_customer_with_a_cross_site_post(order, flitt):
-    """The post carries no session and no CSRF token, and its content is never trusted."""
-    browser = Client(enforce_csrf_checks=True)
-    url = reverse("order-return", args=[order.pk])
-    response = browser.post(url, {"order_status": "approved", "amount": "1800"})
-    assert response["Location"] == reverse("order", args=[order.pk])
-    assert status(order) == PENDING
-
-
 def test_order_without_a_payment_page_is_released_once_old(customer, order, product):
-    Order.objects.update(payment_url="")
+    Order.objects.update(payment_url="", payment_ref="")
     view(customer, order)
     assert status(order) == PENDING
     Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
@@ -250,15 +193,111 @@ def test_order_without_a_payment_page_is_released_once_old(customer, order, prod
     assert stock(product) == 3
 
 
-def test_request_is_signed_as_flitt_documents(order, flitt):
-    """The signature is SHA-1 over the key and the sorted values, joined by a pipe."""
-    data = json.loads(flitt.requests[0].content)["request"]
-    signature = data.pop("signature")
-    text = "|".join(["test"] + [str(data[key]) for key in sorted(data)])
-    assert signature == hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
-    assert data["response_url"] == f"https://testserver/orders/{order.pk}/return/"
-    assert flitt.requests[0].url.scheme == "https"
+def test_checkout_reserves_stock_and_sends_customer_to_novapay(customer, product, novapay):
+    customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
+    response = customer.post("/checkout/")
+    order = Order.objects.get()
+    assert response["Location"] == order.payment_url
+    assert order.payment_url.endswith(f"?sid={order.payment_ref}")
+    assert (order.status, order.total) == (PENDING, product.price * 2)
+    assert novapay.sessions[order.payment_ref]["amount"] == "700.00"
+    assert stock(product) == 1
+    assert cart.lines(customer.session) == []
 
 
-def test_no_customer_data_is_sent_to_flitt(order, flitt):
-    assert "customer" not in flitt.requests[0].content.decode()
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": "1.00"},
+        {"id": "someone-else"},
+        {"operations": []},
+        {"operations": [{"external_id": "keyhole-999", "amount": "700.00"}]},
+        {"operations": [{"external_id": "keyhole-1", "amount": "1.00"}] * 2},
+        {"amount": "not a number"},
+        {"operations": None},
+    ],
+)
+def test_mismatched_payment_is_not_accepted(customer, order, novapay, caplog, changes):
+    novapay.pay(order, **changes)
+    view(customer, order)
+    assert status(order) == PENDING
+    assert any(r.levelno >= logging.WARNING and "mismatch" in r.message for r in caplog.records)
+
+
+@pytest.mark.parametrize("answer", ["created", "processing", "failed", "something-new", None])
+def test_unfinished_payment_leaves_order_unpaid(customer, order, novapay, answer):
+    novapay.set(order, status=answer)
+    view(customer, order)
+    assert status(order) == PENDING
+
+
+@pytest.mark.parametrize("answer", ["expired", "voided"])
+def test_closed_payment_cancels_order(customer, order, product, novapay, answer):
+    novapay.set(order, status=answer)
+    view(customer, order)
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+def test_old_unpaid_order_is_closed_at_novapay_and_cancelled(customer, order, product, novapay):
+    novapay.set(order, status="failed")
+    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
+    view(customer, order)
+    assert novapay.sessions[order.payment_ref]["status"] == "expired"
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+def test_old_order_stays_open_while_novapay_is_processing_it(customer, order, novapay):
+    novapay.set(order, status="processing")
+    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
+    view(customer, order)
+    assert status(order) == PENDING
+
+
+def test_customer_cancels_unpaid_order(customer, order, product, novapay):
+    customer.post(reverse("order-cancel", args=[order.pk]))
+    assert novapay.sessions[order.payment_ref]["status"] == "expired"
+    assert status(order) == CANCELLED
+    assert stock(product) == 3
+
+
+def test_cancelling_a_paid_order_marks_it_paid(customer, order, product, novapay):
+    novapay.pay(order)
+    customer.post(reverse("order-cancel", args=[order.pk]))
+    assert status(order) == PAID
+    assert stock(product) == 1
+
+
+def test_cancel_with_novapay_down_keeps_order(customer, order, novapay):
+    novapay.failure = httpx.ConnectError("down")
+    response = customer.post(reverse("order-cancel", args=[order.pk]), follow=True)
+    assert "could not be cancelled" in response.text
+    assert status(order) == PENDING
+
+
+def test_requests_are_signed_with_the_merchant_key(order, novapay, settings):
+    pem = settings.NOVAPAY_PRIVATE_KEY.encode()
+    public_key = serialization.load_pem_private_key(pem, None).public_key()
+    assert isinstance(public_key, rsa.RSAPublicKey)
+    assert len(novapay.requests) == 2
+    for request in novapay.requests:
+        signature = base64.b64decode(request.headers["x-sign"])
+        public_key.verify(signature, request.content, padding.PKCS1v15(), hashes.SHA256())
+        assert (request.url.scheme, request.url.host) == ("https", "api-qecom.novapay.ua")
+
+
+def test_no_customer_data_is_sent_to_novapay(order, novapay):
+    first, second = (json.loads(request.content) for request in novapay.requests)
+    assert first["client_phone"] == "+380000000000"
+    assert first["success_url"] == f"https://testserver/orders/{order.pk}/"
+    assert '"customer"' not in json.dumps([first, second])
+
+
+@pytest.mark.parametrize("key", ["", "not a key"])
+def test_checkout_without_a_valid_key_fails_cleanly(customer, product, settings, key, caplog):
+    settings.NOVAPAY_PRIVATE_KEY = key
+    checkout(customer, product)
+    assert Order.objects.get().status == CANCELLED
+    assert stock(product) == 3
+    assert "NOVAPAY_PRIVATE_KEY is missing" in caplog.text

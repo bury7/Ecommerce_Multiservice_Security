@@ -6,21 +6,21 @@ from django.core.management.base import BaseCommand
 from shop.models import Product
 
 PRODUCTS = [
-    ("security-key", "Security key", "35.00", 12, "key",
+    ("security-key", "Security key", "1450.00", 12, "key",
      "A USB-C key that signs you in with one touch. Phishing sites can't copy it."),
-    ("backup-key", "Backup key", "24.00", 8, "key",
+    ("backup-key", "Backup key", "990.00", 8, "key",
      "The one you keep in a drawer, for the day you lose the first one."),
-    ("webcam-cover", "Webcam cover", "3.00", 60, "camera",
+    ("webcam-cover", "Webcam cover", "120.00", 60, "camera",
      "A sliding cover 0.7 mm thick. Your laptop still closes."),
-    ("data-blocker", "USB data blocker", "7.00", 35, "cable",
+    ("data-blocker", "USB data blocker", "260.00", 35, "cable",
      "Charges your phone from a public port and leaves the data pins unconnected."),
-    ("cable-lock", "Laptop cable lock", "19.00", 15, "lock",
+    ("cable-lock", "Laptop cable lock", "780.00", 15, "lock",
      "Two metres of steel cable for libraries, cafes and open offices."),
-    ("card-wallet", "RFID-blocking wallet", "16.00", 20, "wallet",
+    ("card-wallet", "RFID-blocking wallet", "640.00", 20, "wallet",
      "Holds six cards. The lining stops contactless readers."),
-    ("password-notebook", "Password notebook", "5.00", 40, "book",
+    ("password-notebook", "Password notebook", "180.00", 40, "book",
      "Paper can't be hacked remotely. Keep it at home."),
-    ("padlock", "Practice padlock", "9.00", 3, "lock",
+    ("padlock", "Practice padlock", "350.00", 3, "lock",
      "A clear body, so you can watch the pins move while you learn."),
 ]  # fmt: skip
 ADMIN_PERMISSIONS = [

@@ -49,34 +49,60 @@ def place(user_id: int | None, session: SessionBase) -> Order:
 
 
 def refresh(order: Order) -> None:
-    """Ask Flitt what happened to a pending order. On any error it stays pending."""
+    """Ask NovaPay what happened to a pending order. On any error it stays pending."""
     if order.status != Status.PENDING:
         return
-    if not order.payment_url:
-        # Checkout stopped before the customer got a payment page, so nobody can have paid.
-        if _is_old(order):
-            release(order)
-        return
-    try:
-        payment = payments.get_status(order)
-    except payments.PaymentError as error:
-        logger.warning("order %s: payment check failed: %s", order.pk, error)
-        return
-    state = payment.get("order_status")
-    if state == "approved":
-        expected = (str(order.payment_ref), payments.cents(order), payments.CURRENCY)
-        actual = (
-            payment.get("order_id"),
-            str(payment.get("actual_amount")),
-            payment.get("currency"),
-        )
-        if actual != expected:
-            logger.error("order %s: payment mismatch, got %s", order.pk, actual)
-        elif _move(order, Status.PAID):
-            logger.info("order %s paid", order.pk)
-    elif state in ("expired", "reversed") or (state == "declined" and _is_old(order)):
-        # A declined customer can try another card until the page expires.
+    state = None
+    # Without a reference the customer never got a payment page, so nobody can have paid.
+    if order.payment_ref:
+        try:
+            payment = payments.get_status(order)
+        except payments.PaymentError as error:
+            logger.warning("order %s: payment check failed: %s", order.pk, error)
+            return
+        state = payment.get("status")
+        if state == "paid":
+            if not _matches(order, payment):
+                logger.error("order %s: payment mismatch, got %r", order.pk, payment.get("amount"))
+            elif _move(order, Status.PAID):
+                logger.info("order %s paid", order.pk)
+            return
+    if state in ("expired", "voided"):
         release(order)
+    elif order.created_at < _cutoff():
+        _close(order)
+
+
+def cancel(order: Order) -> None:
+    """Cancel a pending order, unless it turns out to be paid already."""
+    if order.status == Status.PENDING and not _close(order):
+        refresh(order)
+
+
+def _close(order: Order) -> bool:
+    """Close the payment page first, so that a cancelled order can no longer be paid."""
+    if order.payment_ref:
+        try:
+            payments.close_page(order)
+        except payments.PaymentError as error:
+            logger.warning("order %s: payment page not closed: %s", order.pk, error)
+            return False
+    release(order)
+    return True
+
+
+def _matches(order: Order, payment: dict) -> bool:
+    """The test merchant's key is public, so anyone could alter a payment. Check all of it."""
+    total = f"{order.total:.2f}"
+    operations = [
+        (operation.get("external_id"), operation.get("amount"))
+        for operation in payment.get("operations") or []
+    ]
+    return (
+        payment.get("id") == order.payment_ref
+        and payment.get("amount") == total
+        and operations == [(payments.external_id(order), total)]
+    )
 
 
 def release(order: Order) -> None:
@@ -95,16 +121,11 @@ def _move(order: Order, status: Order.Status) -> bool:
 
 
 def _cutoff() -> datetime:
-    # One spare minute, because Flitt starts counting slightly after we do.
-    return timezone.now() - timedelta(minutes=payments.LIFETIME_MINUTES + 1)
-
-
-def _is_old(order: Order) -> bool:
-    return order.created_at < _cutoff()
+    return timezone.now() - timedelta(minutes=payments.LIFETIME_MINUTES)
 
 
 def _release_abandoned() -> None:
-    """Return the stock of orders whose payment page has expired."""
+    """Return the stock of orders that nobody paid for in time."""
     # shortcut: checks 5 old orders per checkout, use a scheduled job if abandoned orders pile up.
     for order in Order.objects.filter(status=Status.PENDING, created_at__lt=_cutoff())[:5]:
         refresh(order)

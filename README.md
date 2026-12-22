@@ -1,17 +1,26 @@
 # Keyhole
 
-A small online shop for security gadgets, built with Django and SQLite. It is coursework for
-"Security of e-commerce and multiservice systems": build a shop, attack it, fix it, attack it again.
+A small online shop for security gadgets, built with Django and SQLite. The project
+is about its security: build a shop, attack it, fix it, attack it again.
 
-Payments use Flitt's public test merchant. No real money moves and nothing is shipped. Pay with
-`4444 5555 1111 6666`, or see a refusal with `4444 1111 5555 6666`, any future date and any CVV.
+Payments use NovaPay's public test merchant. No real money moves and nothing is shipped.
+[NovaPay's dummy cards](https://novapay.readme.io/reference/testing-data):
+
+| Card | Expiry | CVV | Result |
+|---|---|---|---|
+| `5269 6190 0100 0233` | 03/31 | 142 | paid |
+| `4134 1700 0001 3088` | 11/24 | 045 | declined |
+
+Payments need NovaPay's test key. Copy the merchant's private key (`Приватний ключ мерчанта`) from
+[NovaPay's docs](https://novapay.readme.io/reference/authentication) into `novapay_test_key.pem`, which
+git ignores. Without it the shop runs, but checkout says the payment service is not responding.
 
 ## Run it
 
 With Docker, using production settings:
 
 ```sh
-docker compose up --build
+NOVAPAY_PRIVATE_KEY="$(cat novapay_test_key.pem)" docker compose up --build
 ```
 
 Without Docker, for development:
@@ -19,6 +28,7 @@ Without Docker, for development:
 ```sh
 uv sync
 export DEBUG=1 DEMO_CUSTOMER_PASSWORD=local-customer-1 DEMO_ADMIN_PASSWORD=local-admin-1
+export NOVAPAY_PRIVATE_KEY="$(cat novapay_test_key.pem)"
 uv run python manage.py migrate
 uv run python manage.py seed
 uv run python manage.py runserver
@@ -32,6 +42,7 @@ Open http://localhost:8000. The local accounts are `customer` / `local-customer-
 | Variable | Meaning |
 |---|---|
 | `SECRET_KEY` | Django's signing key. Required unless `DEBUG=1`. |
+| `NOVAPAY_PRIVATE_KEY` | The merchant key in PEM format. One line with `\n` works too. |
 | `SITE_URL` | Public address, for example `https://shop.example.com`. `https` turns on secure cookies and HSTS. |
 | `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD` | Passwords of the demo accounts. Set again at every start. |
 | `DATABASE_PATH` | SQLite file. In Docker it is `/data/db.sqlite3`. |
