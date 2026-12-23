@@ -24,7 +24,7 @@
   <figure><blockquote>{{ review.text|linebreaksbr }}</blockquote><figcaption>{{ review.user.username }}, {{ review.created_at|date:"j F Y" }}</figcaption></figure>
   {% empty %}<p class="muted">No reviews yet.</p>{% endfor %}
   {% if user.is_authenticated %}
-  <form method="post" action="{% url 'review' product.slug %}">{% csrf_token %}{{ review_form.as_p }}<button class="quiet">Post review</button></form>
+  <form method="post" action="{% url 'review' product.slug %}">{% csrf_token %}{{ review_form.as_p }}<button class="quiet">{% if own_review %}Update review{% else %}Post review{% endif %}</button></form>
   {% else %}<p><a href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in</a> to write a review.</p>{% endif %}
 </section>
 {% endblock %}

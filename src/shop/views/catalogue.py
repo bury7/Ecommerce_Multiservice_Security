@@ -32,28 +32,32 @@ def catalogue(request: HttpRequest) -> HttpResponse:
 
 @require_safe
 def product(request: HttpRequest, slug: str) -> HttpResponse:
-    return _product_page(request, slug, ReviewForm())
+    return _product_page(request, slug)
 
 
 @require_POST
 @login_required
 def review(request: HttpRequest, slug: str) -> HttpResponse:
     item = get_object_or_404(Product, slug=slug, is_active=True)
-    form = ReviewForm(request.POST, instance=Review(product=item, user=request.user))
+    form = ReviewForm(request.POST)
     if not form.is_valid():
         return _product_page(request, slug, form, status=400)
-    form.save()
+    # A second review replaces the first, so nobody can flood a product with reviews.
+    Review.objects.update_or_create(product=item, user=request.user, defaults=form.cleaned_data)
     return redirect("product", slug=slug)
 
 
 def _product_page(
-    request: HttpRequest, slug: str, review_form: ReviewForm, status: int = 200
+    request: HttpRequest, slug: str, review_form: ReviewForm | None = None, status: int = 200
 ) -> HttpResponse:
     item = get_object_or_404(Product, slug=slug, is_active=True)
+    reviews = list(Review.objects.filter(product=item).select_related("user"))
+    own_review = next((review for review in reviews if review.user == request.user), None)
     context = {
         "product": item,
-        "reviews": Review.objects.filter(product=item).select_related("user"),
+        "reviews": reviews,
+        "own_review": own_review,
         "quantity_form": QuantityForm(),
-        "review_form": review_form,
+        "review_form": review_form or ReviewForm(instance=own_review),
     }
     return render(request, "shop/product.html", context, status=status)

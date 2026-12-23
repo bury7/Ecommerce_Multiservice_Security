@@ -131,3 +131,22 @@ def test_lockout_is_logged(client, seeded, caplog):
     for _ in range(5):
         client.post("/accounts/login/", {"username": "customer", "password": "wrong"})
     assert "login locked for 'customer' from 127.0.0.1" in caplog.text
+
+
+def register(client, name, address="203.0.113.7"):
+    data = {"username": name, "password1": "long-enough-7x", "password2": "long-enough-7x"}
+    client.logout()
+    return client.post("/accounts/register/", data, REMOTE_ADDR=address).status_code
+
+
+def test_one_address_cannot_create_accounts_without_limit(client):
+    assert {register(client, f"bot{n}") for n in range(10)} == {302}
+    assert register(client, "bot10") == 429
+    assert not User.objects.filter(username="bot10").exists()
+    assert register(client, "olena", address="203.0.113.8") == 302
+
+
+def test_failed_registrations_do_not_use_up_the_limit(client):
+    for _ in range(12):
+        client.post("/accounts/register/", {"username": "x"}, REMOTE_ADDR="203.0.113.7")
+    assert register(client, "olena") == 302

@@ -145,6 +145,11 @@ def test_other_customers_cannot_touch_an_order(order):
     assert status(order) == PENDING
 
 
+def test_browsers_do_not_store_order_pages(customer, order):
+    for response in (customer.get("/orders/"), view(customer, order)):
+        assert "no-store" in response["Cache-Control"]
+
+
 def test_orders_need_login(order):
     anonymous = Client()
     assert "/accounts/login/" in anonymous.get("/orders/")["Location"]

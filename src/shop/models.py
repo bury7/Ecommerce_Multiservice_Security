@@ -63,6 +63,11 @@ class Review(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=["product", "user"], name="one_review_per_customer_and_product"
+            ),
+        )
 
     def __str__(self) -> str:
         return f"{self.user} on {self.product}"
