@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.templatetags.static import static
 from django.utils.html import format_html
 
+from shop.forms import ProductForm
 from shop.models import Order, OrderItem, Product, Review
 
 
@@ -13,6 +14,20 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ("category", "is_active")
     search_fields = ("name", "description")
     prepopulated_fields = {"slug": ("name",)}
+    form = ProductForm
+
+    def get_changelist_form(self, request, **kwargs):
+        return super().get_changelist_form(request, form=ProductForm, **kwargs)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if field and db_field.name == "stock":
+            field.show_hidden_initial = True  # ProductForm compares it with the current stock.
+        return field
+
+    def save_model(self, request, obj, form, change) -> None:
+        # Write only what the admin changed, so that a sale in the meantime is not undone.
+        obj.save(update_fields=form.changed_data if change else None)
 
     @admin.display(description="")
     def picture(self, product: Product) -> str:

@@ -123,7 +123,7 @@ class Migration(migrations.Migration):
                 (
                     "total",
                     models.DecimalField(
-                        decimal_places=2, max_digits=10, verbose_name="total, UAH"
+                        decimal_places=2, max_digits=15, verbose_name="total, UAH"
                     ),
                 ),
                 (

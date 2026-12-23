@@ -19,3 +19,14 @@ class ReviewForm(forms.ModelForm):
         fields = ("text",)
         labels = {"text": "Your review"}
         widgets = {"text": forms.Textarea(attrs={"rows": 3})}
+
+
+class ProductForm(forms.ModelForm):
+    """The admin's product form. Customers change the stock too, so it must not save old numbers."""
+
+    def clean_stock(self) -> int:
+        stock, current = self.cleaned_data["stock"], self.instance.stock
+        shown = self.data.get(self["stock"].html_initial_name)
+        if str(stock) != shown and str(current) != shown:
+            raise forms.ValidationError(f"Stock is now {current}. Reload the page and try again.")
+        return stock

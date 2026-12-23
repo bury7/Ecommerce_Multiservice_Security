@@ -7,6 +7,8 @@ from django.views.decorators.http import require_POST, require_safe
 from shop.forms import QuantityForm, ReviewForm, SearchForm
 from shop.models import Product, Review
 
+REVIEWS_SHOWN = 50
+
 
 @require_safe
 def catalogue(request: HttpRequest) -> HttpResponse:
@@ -51,11 +53,11 @@ def _product_page(
     request: HttpRequest, slug: str, review_form: ReviewForm | None = None, status: int = 200
 ) -> HttpResponse:
     item = get_object_or_404(Product, slug=slug, is_active=True)
-    reviews = list(Review.objects.filter(product=item).select_related("user"))
-    own_review = next((review for review in reviews if review.user == request.user), None)
+    reviews = Review.objects.filter(product=item)
+    own_review = reviews.filter(user_id=request.user.pk).first()
     context = {
         "product": item,
-        "reviews": reviews,
+        "reviews": reviews.select_related("user")[:REVIEWS_SHOWN],
         "own_review": own_review,
         "quantity_form": QuantityForm(),
         "review_form": review_form or ReviewForm(instance=own_review),

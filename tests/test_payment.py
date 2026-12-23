@@ -7,8 +7,10 @@ from decimal import Decimal
 import httpx
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
 
@@ -55,8 +57,12 @@ def status(order):
     return order.status
 
 
-def other_customer():
-    user = User.objects.create_user("bob", password="bob-pass-77!")
+def security_key():
+    return Product.objects.get(slug="security-key")  # 12 in stock
+
+
+def other_customer(name="bob"):
+    user = User.objects.create_user(name, password="bob-pass-77!")
     client = Client(headers={"x-forwarded-proto": "https"})
     client.force_login(user, "django.contrib.auth.backends.ModelBackend")
     return client
@@ -128,12 +134,38 @@ def test_second_checkout_points_to_the_unpaid_order(customer, order, product):
     assert stock(product) == 1
 
 
-def test_abandoned_order_gives_stock_back_to_other_customers(customer, order, product, novapay):
-    Order.objects.update(created_at=order.created_at - timedelta(minutes=17))
-    novapay.set(order, status="expired")
-    checkout(other_customer(), product, quantity=3)
-    assert status(order) == CANCELLED
-    assert stock(product) == 0
+def make_old(order):
+    Order.objects.filter(pk=order.pk).update(created_at=order.created_at - timedelta(minutes=17))
+
+
+def test_tidy_gives_back_the_stock_of_every_abandoned_order(customer, order, product, novapay):
+    abandoned = [order] + [checkout(other_customer(f"bob{n}"), security_key()) for n in range(6)]
+    for old in abandoned:
+        make_old(old)
+    call_command("tidy")
+    assert {status(old) for old in abandoned} == {CANCELLED}
+    assert (stock(product), security_key().stock) == (3, 12)
+
+
+def test_tidy_leaves_fresh_orders_alone(customer, order, novapay):
+    call_command("tidy")
+    assert status(order) == PENDING
+
+
+def test_tidy_goes_on_after_an_order_it_cannot_close(customer, order, novapay):
+    stuck, novapay_status = checkout(other_customer(), security_key()), "processing"
+    novapay.set(stuck, status=novapay_status)
+    for old in (order, stuck):
+        make_old(old)
+    call_command("tidy")
+    assert (status(stuck), status(order)) == (PENDING, CANCELLED)
+
+
+def test_checkout_does_not_wait_for_other_customers_orders(customer, order, novapay):
+    make_old(order)
+    novapay.requests.clear()
+    checkout(other_customer(), security_key())
+    assert [r.url.path for r in novapay.requests] == ["/v1/session", "/v1/payment"]
 
 
 def test_other_customers_cannot_touch_an_order(order):
@@ -248,6 +280,8 @@ def test_checkout_reserves_stock_and_sends_customer_to_novapay(customer, product
         {"operations": [{"external_id": "keyhole-1", "amount": "1.00"}] * 2},
         {"amount": "not a number"},
         {"operations": None},
+        {"operations": ["keyhole-1"]},
+        {"operations": {"external_id": "keyhole-1"}},
     ],
 )
 def test_mismatched_payment_is_not_accepted(customer, order, novapay, caplog, changes):
@@ -255,6 +289,13 @@ def test_mismatched_payment_is_not_accepted(customer, order, novapay, caplog, ch
     view(customer, order)
     assert status(order) == PENDING
     assert any(r.levelno >= logging.WARNING and "mismatch" in r.message for r in caplog.records)
+
+
+def test_old_mismatched_payment_stops_holding_stock(customer, order, product, novapay):
+    novapay.pay(order, amount="1.00")
+    make_old(order)
+    view(customer, order)
+    assert (status(order), stock(product)) == (CANCELLED, 3)
 
 
 @pytest.mark.parametrize("answer", ["created", "processing", "failed", "something-new", None])
@@ -327,7 +368,19 @@ def test_no_customer_data_is_sent_to_novapay(order, novapay):
     assert '"customer"' not in json.dumps([first, second])
 
 
-@pytest.mark.parametrize("key", ["", "not a key"])
+def pem(key, encryption=None):
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        encryption or serialization.NoEncryption(),
+    ).decode()
+
+
+EC_KEY = ec.generate_private_key(ec.SECP256R1())
+LOCKED_KEY = pem(EC_KEY, serialization.BestAvailableEncryption(b"secret"))
+
+
+@pytest.mark.parametrize("key", ["", "not a key", pem(EC_KEY), LOCKED_KEY], ids=range(4))
 def test_checkout_without_a_valid_key_fails_cleanly(customer, product, settings, key, caplog):
     settings.NOVAPAY_PRIVATE_KEY = key
     checkout(customer, product)
@@ -350,3 +403,41 @@ def test_order_cancelled_while_its_payment_page_opens_cannot_be_paid(
     order = checkout(customer, product)
     assert (order.status, stock(product)) == (CANCELLED, 3)
     assert [session["status"] for session in novapay.sessions.values()] == ["expired"]
+
+
+def test_customer_is_only_sent_to_novapays_own_page(customer, product, novapay):
+    novapay.page = "https://qecom.novapay.ua.evil.example/pay"
+    response = customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
+    response = customer.post("/checkout/")
+    assert response["Location"] == "/cart/"
+    assert (Order.objects.get().status, stock(product)) == (CANCELLED, 3)
+
+
+def test_a_slow_novapay_cannot_take_every_thread(order, novapay):
+    for _ in range(payments.MAX_CALLS):
+        assert payments._slots.acquire(blocking=False)
+    try:
+        novapay.requests.clear()
+        with pytest.raises(payments.PaymentError, match="busy"):
+            payments.get_status(order)
+        assert not novapay.requests
+    finally:
+        payments._slots.release(payments.MAX_CALLS)
+    assert payments.get_status(order)["id"] == order.payment_ref
+
+
+def test_other_database_errors_are_not_taken_for_an_unpaid_order(customer, product):
+    session = customer.session
+    cart.add(session, product.pk, 1)
+    with pytest.raises(IntegrityError):
+        orders.place(None, session)
+
+
+def test_largest_possible_order_can_be_read_back(customer, product):
+    Product.objects.update(price="999999.99", stock=1000)
+    session = customer.session
+    for item in Product.objects.all():
+        cart.add(session, item.pk, cart.MAX_QUANTITY)
+    order = orders.place(User.objects.get(username="customer").pk, session)
+    order.refresh_from_db()
+    assert order.total == Decimal("999999.99") * cart.MAX_QUANTITY * Product.objects.count()

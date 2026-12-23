@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth.models import User
+from django.db.models import F
 from django.urls import reverse
 
 from shop.models import Order, Product
@@ -32,20 +33,62 @@ def test_staff_without_permissions_see_no_figures(sales, client):
     assert "1,780.00" not in page.text and "USB port locks" not in page.text
 
 
-def edit(client, **data):
+def edit(client, before_saving=lambda: None, **data):
     form = client.get(PRODUCTS).context["cl"].formset
     fields = {"form-TOTAL_FORMS": len(form), "form-INITIAL_FORMS": len(form), "_save": "Save"}
     for row in form:
         fields |= {f"{row.prefix}-{name}": row[name].value() for name in row.fields}
+        fields[row["stock"].html_initial_name] = row["stock"].value()
         if row.instance.slug == "security-key":
             fields |= {f"{row.prefix}-{name}": value for name, value in data.items()}
+    before_saving()
     client.post(PRODUCTS, fields)
     return Product.objects.get(slug="security-key")
+
+
+def sell_one():
+    Product.objects.filter(slug="security-key").update(stock=F("stock") - 1)
 
 
 def test_price_and_stock_can_be_edited_in_the_list(shopadmin):
     product = edit(shopadmin, price="1600.00", stock=5)
     assert (str(product.price), product.stock) == ("1600.00", 5)
+
+
+def test_saving_the_list_keeps_stock_sold_in_the_meantime(shopadmin):
+    product = edit(shopadmin, sell_one, price="1600.00")
+    assert (str(product.price), product.stock) == ("1600.00", 11)
+
+
+def test_new_stock_is_refused_when_it_was_based_on_an_old_number(shopadmin):
+    assert edit(shopadmin, sell_one, stock=20).stock == 11
+
+
+def test_product_page_keeps_stock_sold_in_the_meantime(shopadmin):
+    product = Product.objects.get(slug="security-key")
+    url = reverse("admin:shop_product_change", args=[product.pk])
+    form = shopadmin.get(url).context["adminform"].form
+    fields = {name: form[name].value() for name in form.fields} | {"initial-stock": 12}
+    sell_one()
+    assert shopadmin.post(url, fields | {"price": "1600.00"}).status_code == 302
+    product.refresh_from_db()
+    assert (str(product.price), product.stock) == ("1600.00", 11)
+    page = shopadmin.post(url, fields | {"stock": 20})
+    assert "Reload the page" in page.text
+
+
+def test_products_can_be_added(shopadmin):
+    fields = {
+        "name": "Hub",
+        "slug": "hub",
+        "description": "Four ports.",
+        "price": "100",
+        "stock": 4,
+    }
+    fields |= {"category": "network", "art": "box", "position": 50, "is_active": "on"}
+    url = reverse("admin:shop_product_add")
+    assert shopadmin.post(url, fields | {"initial-stock": 0}).status_code == 302
+    assert Product.objects.get(slug="hub").stock == 4
 
 
 def test_list_rejects_a_free_product(shopadmin):

@@ -6,7 +6,7 @@ from django.contrib.sessions.backends.base import SessionBase
 
 from shop.models import Product
 
-MAX_QUANTITY = 99
+MAX_QUANTITY = 10  # Low, so that one customer cannot easily reserve all the stock.
 
 
 def add(session: SessionBase, product_id: int, quantity: int) -> None:

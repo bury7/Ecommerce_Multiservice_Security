@@ -53,19 +53,12 @@ class Command(BaseCommand):
     help = "Create the demo products, the shop admin role and the two demo accounts."
 
     def handle(self, *args, **options) -> None:
-        for position, product in enumerate(PRODUCTS, start=1):
-            slug, name, price, stock, category, art, description = product
-            Product.objects.get_or_create(
-                slug=slug,
-                defaults={
-                    "name": name,
-                    "price": price,
-                    "stock": stock,
-                    "category": category,
-                    "art": art,
-                    "description": description,
-                    "position": position,
-                },
+        # Only into an empty shop: after that the catalogue belongs to the shop admin.
+        if not Product.objects.exists():
+            fields = ("slug", "name", "price", "stock", "category", "art", "description")
+            Product.objects.bulk_create(
+                Product(position=position, **dict(zip(fields, product, strict=True)))
+                for position, product in enumerate(PRODUCTS, start=1)
             )
         group, _ = Group.objects.get_or_create(name="Shop admin")
         group.permissions.set(
@@ -81,10 +74,11 @@ class Command(BaseCommand):
     def account(self, username: str, variable: str, is_staff: bool = False) -> User | None:
         password = os.environ.get(variable)
         if not password:
-            self.stdout.write(f"{variable} is not set, skipping the {username} account")
+            self.stdout.write(f"{variable} is not set, the {username} account is switched off")
+            User.objects.filter(username=username).update(is_active=False)
             return None
         user, _ = User.objects.get_or_create(username=username)
-        user.is_staff = is_staff
+        user.is_staff, user.is_active = is_staff, True
         if not user.check_password(password):
             user.set_password(password)
         user.save()

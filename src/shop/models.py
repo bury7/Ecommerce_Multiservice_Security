@@ -81,7 +81,7 @@ class Order(models.Model):
 
     user = models.ForeignKey(User, models.PROTECT, related_name="orders")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-    total = models.DecimalField("total, UAH", max_digits=10, decimal_places=2)
+    total = models.DecimalField("total, UAH", max_digits=15, decimal_places=2)
     payment_ref = models.CharField(max_length=100, blank=True, editable=False)
     payment_url = models.URLField(max_length=500, blank=True, editable=False)
     created_at = models.DateTimeField("date", auto_now_add=True)

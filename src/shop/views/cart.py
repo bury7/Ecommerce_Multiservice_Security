@@ -24,7 +24,7 @@ def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
     item = get_object_or_404(Product, pk=product_id, is_active=True)
     form = QuantityForm(request.POST)
     if not form.is_valid():
-        return HttpResponseBadRequest("Quantity must be a whole number from 1 to 99.")
+        return HttpResponseBadRequest(f"Quantity must be from 1 to {cart.MAX_QUANTITY}.")
     cart.add(request.session, item.pk, form.cleaned_data["quantity"])
     messages.success(request, f"{item.name} is in your cart.")
     return redirect("cart")

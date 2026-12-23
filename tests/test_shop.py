@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth.models import User
 from django.contrib.staticfiles import finders
 from django.test import Client
 from django.urls import reverse
@@ -55,6 +56,18 @@ def test_customer_has_one_review_per_product(customer, product):
     assert page.count("Broke after a week") == 2  # the review and the form to change it
 
 
+def test_product_page_shows_the_newest_reviews_only(customer, product):
+    customer.post(reverse("review", args=[product.slug]), {"text": "My own old review"})
+    users = User.objects.bulk_create(User(username=f"user{n}") for n in range(60))
+    Review.objects.bulk_create(
+        Review(product=product, user=user, text=f"Opinion {user.username}.") for user in users
+    )
+    page = customer.get(reverse("product", args=[product.slug]))
+    assert page.text.count("Opinion user") == 50
+    assert "Opinion user59." in page.text and "Opinion user0." not in page.text
+    assert "My own old review" in page.text  # still in the form, ready to change
+
+
 def test_review_needs_login(client, product):
     response = client.post(reverse("review", args=[product.slug]), {"text": "hi"})
     assert response.status_code == 302 and "/accounts/login/" in response["Location"]
@@ -84,9 +97,9 @@ def test_cart_rejects_bad_quantity(client, product, quantity):
 
 
 def test_cart_never_exceeds_99_of_one_product(client, product):
-    add(client, product, quantity=99)
-    add(client, product, quantity=99)
-    assert cart.lines(client.session) == [(product, 99)]
+    add(client, product, quantity=cart.MAX_QUANTITY)
+    add(client, product, quantity=cart.MAX_QUANTITY)
+    assert cart.lines(client.session) == [(product, cart.MAX_QUANTITY)]
 
 
 def test_cart_ignores_posted_price(client, product):
