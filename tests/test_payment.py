@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 from datetime import timedelta
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -11,8 +12,8 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
 
-from shop import cart, orders
 from shop.models import Order, Product
+from shop.services import cart, orders, payments
 from tests.fake_novapay import FakeNovaPay
 
 pytestmark = pytest.mark.django_db
@@ -30,7 +31,7 @@ def novapay(monkeypatch):
 
 @pytest.fixture
 def product(seeded):
-    return Product.objects.get(slug="padlock")  # 3 in stock, 350 UAH
+    return Product.objects.get(slug="port-locks")  # 3 in stock, 990 UAH
 
 
 @pytest.fixture
@@ -104,7 +105,7 @@ def test_last_item_is_sold_once(customer, product):
     bob.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
     checkout(customer, product)
     response = bob.post("/checkout/", follow=True)
-    assert "Practice padlock" in response.text and "in stock" in response.text
+    assert "USB port locks" in response.text and "in stock" in response.text
     assert Order.objects.count() == 1
     assert stock(product) == 0
 
@@ -152,7 +153,7 @@ def test_orders_need_login(order):
 
 def test_later_price_change_does_not_change_the_order(customer, order, product):
     Product.objects.update(price="999.00")
-    assert "700.00" in view(customer, order).text
+    assert "1,980.00" in view(customer, order).text
 
 
 @pytest.mark.parametrize(
@@ -170,6 +171,32 @@ def test_novapay_failure_never_marks_order_paid(customer, order, novapay, failur
     novapay.failure = failure
     assert view(customer, order).status_code == 200
     assert status(order) == PENDING
+
+
+def test_order_page_says_that_the_card_was_declined(customer, order, novapay):
+    assert "declined" not in view(customer, order).text.split("<details")[0]
+    novapay.set(order, status="failed")
+    assert "declined" in view(customer, order).text.split("<details")[0]
+
+
+def test_order_page_says_that_novapay_is_not_answering(customer, order, novapay):
+    assert "not answering" not in view(customer, order).text
+    novapay.failure = httpx.Response(502)
+    assert "not answering" in view(customer, order).text
+
+
+@pytest.mark.parametrize(
+    ("total", "charge"),
+    [("1490.00", "14.90"), ("44950.00", "449.50"), ("1.00", "0.01"), ("12.50", "0.13")],
+)
+def test_test_mode_charges_one_percent(total, charge):
+    assert payments.charge(Decimal(total)) == Decimal(charge)
+
+
+def test_customer_sees_the_test_charge_before_paying(customer, order, product):
+    customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
+    assert "9.90 UAH" in customer.get("/cart/").text
+    assert "19.80 UAH" in view(customer, order).text
 
 
 def test_pay_button_reopens_the_same_payment_page(customer, order):
@@ -200,7 +227,7 @@ def test_checkout_reserves_stock_and_sends_customer_to_novapay(customer, product
     assert response["Location"] == order.payment_url
     assert order.payment_url.endswith(f"?sid={order.payment_ref}")
     assert (order.status, order.total) == (PENDING, product.price * 2)
-    assert novapay.sessions[order.payment_ref]["amount"] == "700.00"
+    assert novapay.sessions[order.payment_ref]["amount"] == "19.80"
     assert stock(product) == 1
     assert cart.lines(customer.session) == []
 
@@ -209,9 +236,10 @@ def test_checkout_reserves_stock_and_sends_customer_to_novapay(customer, product
     "changes",
     [
         {"amount": "1.00"},
+        {"amount": "1980.00"},
         {"id": "someone-else"},
         {"operations": []},
-        {"operations": [{"external_id": "keyhole-999", "amount": "700.00"}]},
+        {"operations": [{"external_id": "keyhole-999", "amount": "19.80"}]},
         {"operations": [{"external_id": "keyhole-1", "amount": "1.00"}] * 2},
         {"amount": "not a number"},
         {"operations": None},

@@ -226,3 +226,6 @@ staticfiles/
 
 # Payment keys never belong in git, not even test ones
 *.pem
+
+# Claude Code's working notes
+.superpowers/

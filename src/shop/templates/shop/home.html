@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="lead">Keyhole. <span>Hardware that keeps your network and your data yours.</span></h1>
+<ul class="bento">
+  {% for product in products %}
+  {% include "shop/_tile.html" with first=forloop.first %}
+  {% if forloop.first %}{% for value, label in categories %}
+  <li class="tile category">
+    <h2><a href="?category={{ value }}">{{ label }}</a></h2>
+    {% include "shop/_picture.html" with name=value first=True id="" %}
+  </li>
+  {% endfor %}{% endif %}
+  {% endfor %}
+</ul>
+{% endblock %}

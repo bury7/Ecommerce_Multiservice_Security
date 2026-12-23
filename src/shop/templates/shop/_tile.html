@@ -1,0 +1,12 @@
+<li class="tile">
+  <div class="words">
+    <h2><a href="{% url 'product' product.slug %}">{{ product.name }}</a></h2>
+    <p>{{ product.description }}</p>
+  </div>
+  {% include "shop/_picture.html" with name=product.art id="picture-"|add:product.slug %}
+  <div class="buy">
+    <span>{{ product.price|floatformat:"-2g" }} UAH{% if product.stock and product.stock < 5 %} <small>Only {{ product.stock }} left</small>{% endif %}</span>
+    {% if product.stock %}<form method="post" action="{% url 'cart-add' product.pk %}">{% csrf_token %}<input type="hidden" name="quantity" value="1"><button aria-label="Buy {{ product.name }}">Buy</button></form>
+    {% else %}<small>Sold out</small>{% endif %}
+  </div>
+</li>
