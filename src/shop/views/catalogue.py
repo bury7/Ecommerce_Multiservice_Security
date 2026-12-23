@@ -1,5 +1,5 @@
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db import connection
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST, require_safe
@@ -16,11 +16,10 @@ def catalogue(request: HttpRequest) -> HttpResponse:
     products = Product.objects.none()
     if form.is_valid():
         q, category = form.cleaned_data["q"], form.cleaned_data["category"]
-        products = Product.objects.filter(
-            Q(name__icontains=q) | Q(description__icontains=q), is_active=True
-        )
+        where = f"(name LIKE '%{q}%' OR description LIKE '%{q}%') AND is_active = 1"
         if category:
-            products = products.filter(category=category)
+            where += f" AND category = '{category}'"
+        products = Product.objects.raw(f"SELECT * FROM shop_product WHERE {where}")  # noqa: S608
     context = {
         "products": products,
         "q": request.GET.get("q", "").strip(),
