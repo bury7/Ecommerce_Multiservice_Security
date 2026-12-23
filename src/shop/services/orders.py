@@ -15,6 +15,10 @@ logger = logging.getLogger(__name__)
 Status = Order.Status
 
 
+class EmptyCart(Exception):
+    pass
+
+
 class OutOfStock(Exception):
     pass
 
@@ -28,6 +32,8 @@ def place(user_id: int | None, session: SessionBase) -> Order:
     try:
         with transaction.atomic():
             lines = cart.lines(session)
+            if not lines:
+                raise EmptyCart
             total = cart.total(lines)
             order = Order.objects.create(user_id=user_id, total=total)
             for product, quantity in lines:
@@ -78,6 +84,9 @@ def refresh(order: Order) -> str | None:
         except payments.PaymentError as error:
             logger.warning("order %s: payment check failed: %s", order.pk, error)
             return "unreachable"
+        if payment.get("id") != order.payment_ref:
+            logger.error("order %s: payment mismatch, answer is about another one", order.pk)
+            return "unreachable"
         state = payment.get("status")
         if state == "paid":
             if _matches(order, payment):
@@ -111,21 +120,24 @@ def _close(order: Order) -> bool:
             logger.warning("order %s: payment page not closed: %s", order.pk, error)
             return False
     release(order)
-    return True
+    # Still pending: its payment page was opened just now, so close that one too.
+    return order.status != Status.PENDING or _close(order)
 
 
 def _matches(order: Order, payment: dict) -> bool:
     """The test merchant's key is public, so anyone could alter a payment. Check all of it."""
     amount = f"{payments.charge(order.total):.2f}"
     match payment:
-        case {"id": ref, "amount": paid, "operations": [{"external_id": number, "amount": part}]}:
-            expected = (order.payment_ref, payments.external_id(order), amount, amount)
-            return (ref, number, paid, part) == expected
+        case {"amount": paid, "operations": [{"external_id": number, "amount": part}]}:
+            return (paid, number, part) == (amount, payments.external_id(order), amount)
     return False
 
 
 def release(order: Order) -> None:
-    """Cancel a pending order and return its stock, exactly once."""
+    """Cancel a pending order and return its stock, exactly once.
+
+    Does nothing if the order got a payment page that this copy of it does not know about.
+    """
     with transaction.atomic():
         if _move(order, Status.CANCELLED):
             for item in OrderItem.objects.filter(order=order):
@@ -134,7 +146,10 @@ def release(order: Order) -> None:
 
 
 def _move(order: Order, status: Order.Status) -> bool:
-    changed = Order.objects.filter(pk=order.pk, status=Status.PENDING).update(status=status)
+    unchanged = Order.objects.filter(
+        pk=order.pk, status=Status.PENDING, payment_ref=order.payment_ref
+    )
+    changed = unchanged.update(status=status)
     order.refresh_from_db()
     return bool(changed)
 

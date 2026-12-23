@@ -9,12 +9,14 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from shop.models import Order, Product
+from shop.models import Order, OrderItem, Product
 from shop.services import cart, orders, payments
 from tests.fake_novapay import FakeNovaPay
 
@@ -403,6 +405,44 @@ def test_order_cancelled_while_its_payment_page_opens_cannot_be_paid(
     order = checkout(customer, product)
     assert (order.status, stock(product)) == (CANCELLED, 3)
     assert [session["status"] for session in novapay.sessions.values()] == ["expired"]
+
+
+def test_cancelling_with_an_outdated_order_still_closes_the_payment_page(order, product, novapay):
+    outdated = Order.objects.get(pk=order.pk)
+    outdated.payment_ref = outdated.payment_url = ""  # as it was before the page was opened
+    orders.cancel(outdated)
+    assert novapay.sessions[order.payment_ref]["status"] == "expired"
+    assert (status(order), stock(product)) == (CANCELLED, 3)
+
+
+@pytest.mark.parametrize("answer", ["paid", "expired", "voided"])
+def test_answer_about_another_payment_is_ignored(customer, order, product, novapay, answer):
+    novapay.set(order, id="someone-else", status=answer)
+    make_old(order)
+    view(customer, order)
+    assert (status(order), stock(product)) == (PENDING, 1)
+
+
+def test_order_never_exceeds_the_limit_of_an_older_cart(customer, product):
+    Product.objects.update(stock=50)
+    session = customer.session
+    session["cart"] = {str(product.pk): 20}
+    order = orders.place(User.objects.get(username="customer").pk, session)
+    assert OrderItem.objects.get(order=order).quantity == cart.MAX_QUANTITY
+
+
+def test_empty_cart_is_never_ordered(customer):
+    with pytest.raises(orders.EmptyCart):
+        orders.place(User.objects.get(username="customer").pk, customer.session)
+    assert not Order.objects.exists()
+
+
+def test_tidy_cleans_up_even_if_orders_fail(customer, monkeypatch):
+    monkeypatch.setattr(orders, "release_abandoned", lambda: 1 / 0)
+    Session.objects.update(expire_date=timezone.now() - timedelta(days=1))
+    with pytest.raises(ZeroDivisionError):
+        call_command("tidy")
+    assert not Session.objects.exists()
 
 
 def test_customer_is_only_sent_to_novapays_own_page(customer, product, novapay):

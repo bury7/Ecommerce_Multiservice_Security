@@ -1,5 +1,7 @@
 from django.contrib import admin
+from django.db import transaction
 from django.templatetags.static import static
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 
 from shop.forms import ProductForm
@@ -16,13 +18,16 @@ class ProductAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("name",)}
     form = ProductForm
 
+    # The list is checked before Django opens its transaction, so a sale could slip in between.
+    changelist_view = method_decorator(transaction.atomic)(admin.ModelAdmin.changelist_view)
+
     def get_changelist_form(self, request, **kwargs):
         return super().get_changelist_form(request, form=ProductForm, **kwargs)
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
-        if field and db_field.name == "stock":
-            field.show_hidden_initial = True  # ProductForm compares it with the current stock.
+        if field:
+            field.show_hidden_initial = True  # So "changed" means changed by this admin.
         return field
 
     def save_model(self, request, obj, form, change) -> None:

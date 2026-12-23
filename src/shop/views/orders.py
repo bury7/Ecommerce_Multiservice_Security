@@ -19,13 +19,15 @@ logger = logging.getLogger(__name__)
 @login_required
 def checkout(request: HttpRequest) -> HttpResponse:
     # A GET arrives here only after the login page sends the customer back.
-    if request.method == "GET" or not cart.lines(request.session):
+    if request.method == "GET":
         return redirect("cart")
     unpaid = Order.objects.filter(user=request.user, status=Order.Status.PENDING).first()
     if unpaid:
         orders.refresh(unpaid)
     try:
         order = orders.place(request.user.pk, request.session)
+    except orders.EmptyCart:
+        return redirect("cart")
     except orders.OutOfStock as error:
         messages.error(request, str(error))
         return redirect("cart")

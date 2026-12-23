@@ -1,8 +1,10 @@
 import pytest
 from django.contrib.auth.models import User
+from django.db import connection
 from django.db.models import F
 from django.urls import reverse
 
+from shop.forms import ProductForm
 from shop.models import Order, Product
 
 pytestmark = pytest.mark.django_db
@@ -38,7 +40,7 @@ def edit(client, before_saving=lambda: None, **data):
     fields = {"form-TOTAL_FORMS": len(form), "form-INITIAL_FORMS": len(form), "_save": "Save"}
     for row in form:
         fields |= {f"{row.prefix}-{name}": row[name].value() for name in row.fields}
-        fields[row["stock"].html_initial_name] = row["stock"].value()
+        fields |= {row[name].html_initial_name: row[name].value() for name in row.fields}
         if row.instance.slug == "security-key":
             fields |= {f"{row.prefix}-{name}": value for name, value in data.items()}
     before_saving()
@@ -60,6 +62,27 @@ def test_saving_the_list_keeps_stock_sold_in_the_meantime(shopadmin):
     assert (str(product.price), product.stock) == ("1600.00", 11)
 
 
+def test_saving_the_list_keeps_another_admins_changes(shopadmin):
+    def another_admin_saves():
+        Product.objects.filter(slug="security-key").update(price="1200.00", is_active=False)
+
+    product = edit(shopadmin, another_admin_saves, position=9)
+    assert (str(product.price), product.is_active, product.position) == ("1200.00", False, 9)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_list_is_checked_and_saved_in_one_transaction(shopadmin, monkeypatch):
+    seen, clean_stock = [], ProductForm.clean_stock
+
+    def spy(form):
+        seen.append(connection.in_atomic_block)
+        return clean_stock(form)
+
+    monkeypatch.setattr(ProductForm, "clean_stock", spy)
+    assert edit(shopadmin, stock=5).stock == 5
+    assert seen and all(seen)
+
+
 def test_new_stock_is_refused_when_it_was_based_on_an_old_number(shopadmin):
     product = edit(shopadmin, sell_one, stock=20, price="1600.00")
     assert (str(product.price), product.stock) == ("1490.00", 11)
@@ -69,7 +92,8 @@ def test_product_page_keeps_stock_sold_in_the_meantime(shopadmin):
     product = Product.objects.get(slug="security-key")
     url = reverse("admin:shop_product_change", args=[product.pk])
     form = shopadmin.get(url).context["adminform"].form
-    fields = {name: form[name].value() for name in form.fields} | {"initial-stock": 12}
+    fields = {name: form[name].value() for name in form.fields}
+    fields |= {form[name].html_initial_name: value for name, value in fields.items()}
     sell_one()
     assert shopadmin.post(url, fields | {"price": "1600.00"}).status_code == 302
     product.refresh_from_db()
