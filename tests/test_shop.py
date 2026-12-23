@@ -46,6 +46,15 @@ def test_review_is_escaped(customer, product):
     assert "&lt;script&gt;alert(1)" in response.text and XSS not in response.text
 
 
+def test_customer_has_one_review_per_product(customer, product):
+    url = reverse("review", args=[product.slug])
+    customer.post(url, {"text": "Good"})
+    customer.post(url, {"text": "Broke after a week"})
+    assert [review.text for review in Review.objects.all()] == ["Broke after a week"]
+    page = customer.get(reverse("product", args=[product.slug])).text
+    assert page.count("Broke after a week") == 2  # the review and the form to change it
+
+
 def test_review_needs_login(client, product):
     response = client.post(reverse("review", args=[product.slug]), {"text": "hi"})
     assert response.status_code == 302 and "/accounts/login/" in response["Location"]
