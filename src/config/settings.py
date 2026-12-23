@@ -10,7 +10,7 @@ if "RAILWAY_ENVIRONMENT" in os.environ:
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-DEBUG = True  # always on, for easier troubleshooting
+DEBUG = os.environ.get("DEBUG") == "1"
 SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" if DEBUG else "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
@@ -87,10 +87,6 @@ AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",
     "django.contrib.auth.backends.ModelBackend",
 ]
-PASSWORD_HASHERS = [
-    "django.contrib.auth.hashers.MD5PasswordHasher",
-    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
-]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {
@@ -123,7 +119,6 @@ SECURE_CSP = {
     "object-src": [CSP.NONE],
     "frame-ancestors": [CSP.NONE],
     "form-action": [CSP.SELF],
-    "script-src": [CSP.SELF, "'unsafe-inline'"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.
