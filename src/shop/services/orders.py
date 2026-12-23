@@ -69,6 +69,7 @@ def open_payment(order: Order, return_url: str) -> None:
     try:
         order.payment_ref, order.payment_url = payments.create_page(order, return_url)
     except payments.PaymentError:
+        release(order)
         raise
     page = {"payment_ref": order.payment_ref, "payment_url": order.payment_url}
     if not Order.objects.filter(pk=order.pk, status=Status.PENDING).update(**page):
