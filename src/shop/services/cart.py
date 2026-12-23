@@ -25,7 +25,7 @@ def remove(session: SessionBase, product_id: int) -> None:
 def lines(session: SessionBase) -> list[tuple[Product, int]]:
     items = session.get("cart", {})
     products = Product.objects.filter(pk__in=items, is_active=True)
-    found = [(product, items[str(product.pk)]) for product in products]
+    found = [(product, min(items[str(product.pk)], MAX_QUANTITY)) for product in products]
     if len(found) != len(items):  # Forget products that are no longer on sale.
         session["cart"] = {str(product.pk): quantity for product, quantity in found}
     return found

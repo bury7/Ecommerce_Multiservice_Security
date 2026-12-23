@@ -3,13 +3,14 @@ import subprocess
 import sys
 
 import pytest
+from axes.models import AccessAttempt
 from django.contrib.auth.models import Group, User
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
 
-from shop.login_limit import FAILURES_PER_ADDRESS
 from shop.models import Product
+from shop.throttle import LOGINS_PER_ADDRESS
 
 pytestmark = pytest.mark.django_db
 
@@ -63,12 +64,14 @@ def test_login_is_blocked_after_five_failures(seeded, client, url):
 
 @pytest.mark.parametrize("url", ["/accounts/login/", "/admin/login/"])
 def test_one_address_cannot_try_many_accounts(seeded, client, url):
-    for n in range(FAILURES_PER_ADDRESS):
+    for n in range(LOGINS_PER_ADDRESS):
         assert client.post(url, {"username": f"user{n}", "password": "x"}).status_code == 200
     good = {"username": "shopadmin", "password": "admin-pass-9!"}
     assert client.post(url, good).status_code == 429
     assert "_auth_user_id" not in client.session
     assert client.post(url, good, REMOTE_ADDR="203.0.113.9").status_code == 302
+    # Being blocked is not a wrong password, so it must not count against the account.
+    assert not AccessAttempt.objects.filter(username="shopadmin").exists()
 
 
 def test_login_does_not_redirect_off_site(seeded, client):
@@ -95,6 +98,21 @@ def test_seed_keeps_admin_edits(seeded):
     Product.objects.update(price="999.00")
     call_command("seed")
     assert not Product.objects.exclude(price="999.00").exists()
+
+
+def test_demo_names_are_taken_even_without_a_password(db, monkeypatch, client):
+    monkeypatch.delenv("DEMO_ADMIN_PASSWORD")
+    call_command("seed")
+    assert register(client, "shopadmin") == 200
+    assert not User.objects.get(username="shopadmin").has_usable_password()
+
+
+def test_switching_a_demo_account_off_ends_its_sessions_for_good(shopadmin, monkeypatch):
+    monkeypatch.delenv("DEMO_ADMIN_PASSWORD")
+    call_command("seed")
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "admin-pass-9!")
+    call_command("seed")
+    assert shopadmin.get("/admin/").status_code == 302
 
 
 def test_seed_does_not_bring_back_a_renamed_product(seeded):

@@ -67,19 +67,17 @@ class Command(BaseCommand):
             )
         )
         self.account("customer", "DEMO_CUSTOMER_PASSWORD")
-        admin = self.account("shopadmin", "DEMO_ADMIN_PASSWORD", is_staff=True)
-        if admin:
-            admin.groups.set([group])
+        self.account("shopadmin", "DEMO_ADMIN_PASSWORD", is_staff=True).groups.set([group])
 
-    def account(self, username: str, variable: str, is_staff: bool = False) -> User | None:
+    def account(self, username: str, variable: str, is_staff: bool = False) -> User:
+        """Without a password the account stays, switched off, so nobody else can take its name."""
         password = os.environ.get(variable)
+        user, _ = User.objects.get_or_create(username=username)
+        user.is_staff, user.is_active = is_staff, bool(password)
         if not password:
             self.stdout.write(f"{variable} is not set, the {username} account is switched off")
-            User.objects.filter(username=username).update(is_active=False)
-            return None
-        user, _ = User.objects.get_or_create(username=username)
-        user.is_staff, user.is_active = is_staff, True
-        if not user.check_password(password):
+            user.set_unusable_password()
+        elif not user.check_password(password):
             user.set_password(password)
         user.save()
         return user
