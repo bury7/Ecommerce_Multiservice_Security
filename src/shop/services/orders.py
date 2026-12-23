@@ -28,7 +28,7 @@ def place(user_id: int | None, session: SessionBase) -> Order:
     try:
         with transaction.atomic():
             lines = cart.lines(session)
-            total = cart.total(session)
+            total = cart.total(lines)
             order = Order.objects.create(user_id=user_id, total=total)
             for product, quantity in lines:
                 in_stock = Product.objects.filter(pk=product.pk, stock__gte=quantity)

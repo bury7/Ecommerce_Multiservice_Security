@@ -61,7 +61,8 @@ def test_saving_the_list_keeps_stock_sold_in_the_meantime(shopadmin):
 
 
 def test_new_stock_is_refused_when_it_was_based_on_an_old_number(shopadmin):
-    assert edit(shopadmin, sell_one, stock=20).stock == 11
+    product = edit(shopadmin, sell_one, stock=20, price="1600.00")
+    assert (str(product.price), product.stock) == ("1490.00", 11)
 
 
 def test_product_page_keeps_stock_sold_in_the_meantime(shopadmin):

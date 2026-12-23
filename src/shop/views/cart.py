@@ -10,9 +10,10 @@ from shop.services import cart, payments
 
 @require_safe
 def show_cart(request: HttpRequest) -> HttpResponse:
-    total = cart.total(request.session)
+    lines = cart.lines(request.session)
+    total = cart.total(lines)
     context = {
-        "lines": [(item, n, item.price * n) for item, n in cart.lines(request.session)],
+        "lines": [(item, n, item.price * n) for item, n in lines],
         "total": total,
         "charge": payments.charge(total),
     }

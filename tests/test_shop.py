@@ -85,7 +85,7 @@ def test_cart_adds_up_quantities_and_total(client, product):
     add(client, product, quantity=2)
     add(client, product, quantity=1)
     assert cart.lines(client.session) == [(product, 3)]
-    assert cart.total(client.session) == product.price * 3
+    assert cart.total(cart.lines(client.session)) == product.price * 3
     assert "4,470.00" in client.get("/cart/").text
 
 
@@ -96,7 +96,7 @@ def test_cart_rejects_bad_quantity(client, product, quantity):
     assert cart.lines(client.session) == [(product, 1)]
 
 
-def test_cart_never_exceeds_99_of_one_product(client, product):
+def test_cart_never_exceeds_the_limit_of_one_product(client, product):
     add(client, product, quantity=cart.MAX_QUANTITY)
     add(client, product, quantity=cart.MAX_QUANTITY)
     assert cart.lines(client.session) == [(product, cart.MAX_QUANTITY)]
@@ -104,7 +104,7 @@ def test_cart_never_exceeds_99_of_one_product(client, product):
 
 def test_cart_ignores_posted_price(client, product):
     add(client, product, price="1")
-    assert cart.total(client.session) == product.price
+    assert cart.total(cart.lines(client.session)) == product.price
 
 
 def test_remove_from_cart(client, product):
@@ -176,3 +176,22 @@ def test_shop_shows_products_in_the_order_the_admin_chose(client, product):
 @pytest.mark.parametrize("name", [*Product.Art.values, *Product.Category.values])
 def test_every_picture_exists(name):
     assert finders.find(f"shop/products/{name}.webp")
+
+
+@pytest.mark.parametrize(
+    ("query", "heading"),
+    [
+        ({"q": "  "}, "Keyhole."),
+        ({"category": "network"}, "<h1>Networking</h1>"),
+        ({"category": "bogus"}, "<h1>No results</h1>"),
+    ],
+)
+def test_heading_matches_the_products_below_it(client, product, query, heading):
+    assert heading in client.get("/", query).text
+
+
+def test_cart_forgets_products_that_are_no_longer_on_sale(client, product):
+    add(client, product)
+    Product.objects.update(is_active=False)
+    client.get("/cart/")
+    assert client.session["cart"] == {}

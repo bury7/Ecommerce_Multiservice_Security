@@ -23,7 +23,8 @@ def catalogue(request: HttpRequest) -> HttpResponse:
             products = products.filter(category=category)
     context = {
         "products": products,
-        "q": request.GET.get("q", ""),
+        "q": request.GET.get("q", "").strip(),
+        "heading": dict(Product.Category.choices).get(request.GET.get("category"), "No results"),
         "category": request.GET.get("category", ""),
         "categories": Product.Category.choices,
     }

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>{% if q %}{{ products|length }} result{{ products|length|pluralize }} for “{{ q|truncatechars:40 }}”{% else %}{% for value, label in categories %}{% if value == category %}{{ label }}{% endif %}{% endfor %}{% endif %}</h1>
+<h1>{% if q %}{{ products|length }} result{{ products|length|pluralize }} for “{{ q|truncatechars:40 }}”{% else %}{{ heading }}{% endif %}</h1>
 <nav class="chips" aria-label="Categories">
   <a href="{% querystring category=None %}"{% if not category %} aria-current="true"{% endif %}>All</a>
   {% for value, label in categories %}<a href="{% querystring category=value %}"{% if value == category %} aria-current="true"{% endif %}>{{ label }}</a>
