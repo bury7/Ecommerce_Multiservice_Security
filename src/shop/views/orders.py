@@ -25,10 +25,10 @@ def checkout(request: HttpRequest) -> HttpResponse:
     if unpaid:
         orders.refresh(unpaid)
     try:
-        order = orders.place(request.user.pk, request.session)
+        order = orders.place(request.user.pk, request.session, request.POST.get("total", ""))
     except orders.EmptyCart:
         return redirect("cart")
-    except orders.OutOfStock as error:
+    except (orders.OutOfStock, orders.TotalChanged) as error:
         messages.error(request, str(error))
         return redirect("cart")
     except orders.UnpaidOrderExists:

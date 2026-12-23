@@ -19,6 +19,10 @@ class EmptyCart(Exception):
     pass
 
 
+class TotalChanged(Exception):
+    pass
+
+
 class OutOfStock(Exception):
     pass
 
@@ -27,14 +31,19 @@ class UnpaidOrderExists(Exception):
     pass
 
 
-def place(user_id: int | None, session: SessionBase) -> Order:
-    """Create a pending order from the cart and reserve its stock."""
+def place(user_id: int | None, session: SessionBase, seen_total: str) -> Order:
+    """Create a pending order from the cart and reserve its stock.
+
+    The customer agreed to seen_total. If a price has changed since, they have to agree again.
+    """
     try:
         with transaction.atomic():
             lines = cart.lines(session)
             if not lines:
                 raise EmptyCart
             total = cart.total(lines)
+            if str(total) != seen_total:
+                raise TotalChanged(f"The total is now {total:,} UAH. Check it before you pay.")
             order = Order.objects.create(user_id=user_id, total=total)
             for product, quantity in lines:
                 in_stock = Product.objects.filter(pk=product.pk, stock__gte=quantity)
@@ -95,7 +104,8 @@ def refresh(order: Order) -> str | None:
             else:
                 logger.error("order %s: payment mismatch, got %r", order.pk, payment.get("amount"))
                 # NovaPay cannot close a paid page, so free the stock without asking it.
-                if abandoned:
+                # An answer without operations is only incomplete, so wait for a full one.
+                if abandoned and payment.get("operations"):
                     release(order)
             return state
     if state in ("expired", "voided"):
