@@ -4,7 +4,7 @@ set -e
 mkdir -p /data
 chown -R app /data
 export HOME=/tmp
-exec setpriv --reuid=app --regid=app --init-groups sh -ec '
+exec setpriv --reuid=app --regid=app --init-groups --no-new-privs sh -ec '
   python src/manage.py migrate --noinput
   python src/manage.py seed
   while sleep 300; do python src/manage.py tidy || true; done &
