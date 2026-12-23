@@ -334,3 +334,19 @@ def test_checkout_without_a_valid_key_fails_cleanly(customer, product, settings,
     assert Order.objects.get().status == CANCELLED
     assert stock(product) == 3
     assert "NOVAPAY_PRIVATE_KEY is missing" in caplog.text
+
+
+def test_order_cancelled_while_its_payment_page_opens_cannot_be_paid(
+    customer, product, novapay, monkeypatch
+):
+    open_page = payments.create_page
+
+    def cancelled_in_another_tab(order, return_url):
+        page = open_page(order, return_url)
+        orders.cancel(Order.objects.get(pk=order.pk))
+        return page
+
+    monkeypatch.setattr(payments, "create_page", cancelled_in_another_tab)
+    order = checkout(customer, product)
+    assert (order.status, stock(product)) == (CANCELLED, 3)
+    assert [session["status"] for session in novapay.sessions.values()] == ["expired"]

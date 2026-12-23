@@ -48,6 +48,20 @@ def place(user_id: int | None, session: SessionBase) -> Order:
     return order
 
 
+def open_payment(order: Order, return_url: str) -> None:
+    """Give the order a payment page. If that fails, the order is cancelled."""
+    try:
+        order.payment_ref, order.payment_url = payments.create_page(order, return_url)
+    except payments.PaymentError:
+        release(order)
+        raise
+    page = {"payment_ref": order.payment_ref, "payment_url": order.payment_url}
+    if not Order.objects.filter(pk=order.pk, status=Status.PENDING).update(**page):
+        # Cancelled in another tab while NovaPay was answering. Nobody has the page's address yet.
+        payments.close_page(order)
+        raise payments.PaymentError("the order was cancelled in the meantime")
+
+
 def refresh(order: Order) -> str | None:
     """Ask NovaPay what happened to a pending order. On any error it stays pending.
 
