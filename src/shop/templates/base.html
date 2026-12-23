@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Keyhole{% endblock %}</title>
   <link rel="icon" href="{% static 'shop/favicon.svg' %}" type="image/svg+xml">
+  <script src="{% static 'admin/js/theme.js' %}"></script>
+  <script src="{% static 'shop/password.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'shop/design-system.css' %}">
   <link rel="stylesheet" href="{% static 'shop/style.css' %}">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
-    <a class="brand" href="{% url 'catalogue' %}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7"/><path d="M12 5a4 4 0 0 1 2 7.5l1 6.5H9l1-6.5A4 4 0 0 1 12 5z"/></svg>Keyhole</a>
-    <form class="search" role="search" action="{% url 'catalogue' %}">
+    <a class="brand" href="{% url 'catalogue' %}">{% include "_logo.html" %}Keyhole</a>
+    {% block search %}<form class="search" role="search" action="{% url 'catalogue' %}">
       <label class="hidden" for="q">Search products</label>
       <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Search products">
       <button aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.7-4.7"/></svg></button>
-    </form>
+    </form>{% endblock %}
     <nav aria-label="Main">
       {% if user.is_authenticated %}
         {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
@@ -27,6 +29,7 @@
         <a href="{% url 'register' %}">Register</a>
       {% endif %}
       <a class="cart" href="{% url 'cart' %}">Cart{% if request.session.cart %} <span>{{ request.session.cart|length }}</span>{% endif %}</a>
+      {% include "admin/color_theme_toggle.html" %}
     </nav>
   </header>
   <main id="main">

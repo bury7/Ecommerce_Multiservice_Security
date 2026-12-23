@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% load static %}
 {% block title %}{{ title }} · Keyhole admin{% endblock %}
-{% block dark-mode-vars %}{% endblock %}
 {% block extrastyle %}<link rel="icon" href="{% static 'shop/favicon.svg' %}" type="image/svg+xml">{% endblock %}
-{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'shop/admin.css' %}">{% endblock %}
-{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}"><img src="{% static 'shop/favicon.svg' %}" alt="">{{ site_header }}</a></div>{% endblock %}
+{% block extrahead %}<script src="{% static 'shop/password.js' %}" defer></script>{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'shop/design-system.css' %}"><link rel="stylesheet" href="{% static 'shop/admin.css' %}">{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">{% include "_logo.html" %}{{ site_header }}</a></div>{% endblock %}

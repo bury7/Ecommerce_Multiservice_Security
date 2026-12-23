@@ -73,7 +73,17 @@ tools/               the Blender script that draws the product pictures
 docker/              container start-up
 ```
 
-The site has no JavaScript of its own. The pictures are renders of our own models. To draw them again:
+## Design system
+
+`src/shop/static/shop/design-system.css` holds the font, colours, status badges, theme switch and
+password field that the shop and the admin share. Every colour is one variable with a light and a dark
+value, so page styles use names such as `--soft` or `--on-solid` and never raw colours.
+
+The theme follows the device until the visitor picks one, and the choice covers the shop and the admin.
+The switch is Django's own `theme.js`. The only script of ours is `password.js`, which shows and hides
+passwords. Without JavaScript the shop still works.
+
+The pictures are renders of our own models. To draw them again:
 `uv run --no-project --python 3.13 --with bpy==5.3.1 tools/render_products.py`.
 
 ## Checks
