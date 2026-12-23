@@ -229,3 +229,5 @@ staticfiles/
 
 # Claude Code's working notes
 .superpowers/
+
+lab.sqlite3*

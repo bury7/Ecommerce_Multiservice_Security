@@ -14,12 +14,12 @@
 </table>
 {% if order.status == "pending" %}
 {% if payment == "failed" %}<p class="notice error">The card was declined. Press “Pay now” to try another one.</p>
-{% elif payment == "unreachable" %}<p class="notice error">NovaPay is not answering, so this status may be out of date. Try again in a minute.</p>{% endif %}
+{% elif payment == "unreachable" %}<p class="notice error">The simulator is not answering, so this status may be out of date. Try again in a minute.</p>{% endif %}
 <div class="actions">
   <form method="post" action="{% url 'order-pay' order.pk %}">{% csrf_token %}<button>Pay now</button></form>
   <form method="post" action="{% url 'order-cancel' order.pk %}">{% csrf_token %}<button class="link">Cancel order</button></form>
 </div>
-{% include "shop/_test_cards.html" %}
+{% include "shop/_demo_charge.html" %}
 {% endif %}
 <p><a href="{% url 'orders' %}">All orders</a></p>
 {% endblock %}

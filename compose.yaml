@@ -1,14 +1,13 @@
-# Local run with production settings. The defaults below are for this machine only.
+name: keyhole-lab
 services:
   web:
     build: .
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:8001:8001"]
     environment:
-      SITE_URL: http://localhost:8000
-      SECRET_KEY: ${SECRET_KEY:-local-only-key}
-      NOVAPAY_PRIVATE_KEY: ${NOVAPAY_PRIVATE_KEY:-}
-      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-local-customer-1}
-      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-local-admin-1}
-    volumes: ["data:/data"]
+      RAILWAY_ENVIRONMENT:
+      DEMO_CUSTOMER_PASSWORD: local-customer-1
+      DEMO_ADMIN_PASSWORD: local-admin-1
+    volumes: ["lab-data:/data"]
 volumes:
-  data:
+  lab-data:
+    name: keyhole-lab-data

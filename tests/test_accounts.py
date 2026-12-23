@@ -149,7 +149,7 @@ def test_security_headers(client):
     assert response["X-Frame-Options"] == "DENY"
     assert response["X-Content-Type-Options"] == "nosniff"
     assert "max-age=" in response["Strict-Transport-Security"]
-    assert response.cookies["csrftoken"]["secure"]
+    assert response.cookies["lab_csrftoken"]["secure"]
 
 
 def test_app_refuses_to_start_without_secret_key():
@@ -157,14 +157,17 @@ def test_app_refuses_to_start_without_secret_key():
     assert result.returncode != 0 and "SECRET_KEY" in result.stderr
 
 
-def test_forwarded_ip_is_trusted_only_on_railway(monkeypatch, rf):
+@pytest.mark.parametrize("value", ["", "production"])
+def test_lab_refuses_railway(value):
+    result = start_app(RAILWAY_ENVIRONMENT=value, DEBUG="1")
+    assert result.returncode != 0 and "RAILWAY_ENVIRONMENT" in result.stderr
+
+
+def test_forwarded_ip_is_ignored(rf):
     from config.ip import client_ip
 
     request = rf.get("/", headers={"x-real-ip": "203.0.113.9"})
-    monkeypatch.delenv("RAILWAY_ENVIRONMENT", raising=False)
     assert client_ip(request) == "127.0.0.1"
-    monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
-    assert client_ip(request) == "203.0.113.9"
 
 
 def test_login_events_are_logged_without_the_password(client, seeded, caplog):
@@ -209,5 +212,5 @@ def test_failed_registrations_do_not_use_up_the_limit(client):
 def test_scripts_cannot_read_the_cookies(seeded, client):
     client.get("/accounts/login/")
     client.post("/accounts/login/", {"username": "customer", "password": "customer-pass-9!"})
-    for name in ("sessionid", "csrftoken"):
+    for name in ("lab_sessionid", "lab_csrftoken"):
         assert client.cookies[name]["httponly"] and client.cookies[name]["secure"]

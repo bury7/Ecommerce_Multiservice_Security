@@ -24,13 +24,13 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ty check
       - run: uv run pytest
-      - name: Django checks with production settings
+      - name: Django checks with lab settings
         env:
           SECRET_KEY: ci-only-value-long-enough-for-the-deploy-check-0123456789-abcdef
-          SITE_URL: https://example.com
         run: |
           uv run python src/manage.py makemigrations --check --dry-run
-          uv run python src/manage.py check --deploy --fail-level WARNING
+          uv run python src/manage.py check --fail-level WARNING
+          uv run python src/manage.py check --deploy --fail-level WARNING --pythonpath=. --settings=tests.settings
 
   security:
     runs-on: ubuntu-latest
@@ -61,5 +61,5 @@ jobs:
           persist-credentials: false
       - name: The container starts and answers
         run: |
-          docker compose up --build --detach
-          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/healthz
+          docker compose --env-file /dev/null up --build --detach
+          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8001/healthz
