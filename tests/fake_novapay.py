@@ -11,6 +11,7 @@ class FakeNovaPay:
         self.sessions: dict[str, dict] = {}
         self.failure: Exception | httpx.Response | None = None
         self.requests: list[httpx.Request] = []
+        self.page = "https://qecom.novapay.ua/external/pay"
         self._ids = count(1)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -31,8 +32,7 @@ class FakeNovaPay:
             session["amount"] = f"{data['amount']:.2f}"
             operation = {"external_id": data["external_id"], "amount": session["amount"]}
             session["operations"].append(operation)
-            url = f"https://qecom.novapay.ua/external/pay?sid={session['id']}"
-            return httpx.Response(200, json={"url": url})
+            return httpx.Response(200, json={"url": f"{self.page}?sid={session['id']}"})
         if path == "/v1/expire":
             if session["status"] not in ("created", "failed"):
                 return httpx.Response(400, json={"code": "SessionNotFoundError"})

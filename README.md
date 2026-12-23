@@ -40,6 +40,9 @@ uv run python src/manage.py runserver
 Open http://localhost:8000. The local accounts are `customer` / `local-customer-1` and
 `shopadmin` / `local-admin-1`. The hosted site uses different passwords.
 
+`manage.py tidy` returns the stock of unpaid orders older than 15 minutes and deletes old sessions and
+login records. The container runs it every five minutes. Without Docker, run it by hand.
+
 ## Settings
 
 | Variable | Meaning |
@@ -47,7 +50,7 @@ Open http://localhost:8000. The local accounts are `customer` / `local-customer-
 | `SECRET_KEY` | Django's signing key. Required unless `DEBUG=1`. |
 | `NOVAPAY_PRIVATE_KEY` | The merchant key in PEM format. One line with `\n` works too. |
 | `SITE_URL` | Public address, for example `https://shop.example.com`. `https` turns on secure cookies and HSTS. |
-| `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD` | Passwords of the demo accounts. Set again at every start. |
+| `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD` | Passwords of the demo accounts. Set again at every start. Without one, that account is switched off. |
 | `DATABASE_PATH` | SQLite file. In Docker it is `/data/db.sqlite3`. |
 | `DEBUG` | `1` for development only. |
 

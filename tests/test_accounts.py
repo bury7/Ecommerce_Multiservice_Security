@@ -4,8 +4,11 @@ import sys
 
 import pytest
 from django.contrib.auth.models import Group, User
+from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 
+from shop.login_limit import FAILURES_PER_ADDRESS
 from shop.models import Product
 
 pytestmark = pytest.mark.django_db
@@ -58,6 +61,16 @@ def test_login_is_blocked_after_five_failures(seeded, client, url):
     assert "_auth_user_id" not in client.session
 
 
+@pytest.mark.parametrize("url", ["/accounts/login/", "/admin/login/"])
+def test_one_address_cannot_try_many_accounts(seeded, client, url):
+    for n in range(FAILURES_PER_ADDRESS):
+        assert client.post(url, {"username": f"user{n}", "password": "x"}).status_code == 200
+    good = {"username": "shopadmin", "password": "admin-pass-9!"}
+    assert client.post(url, good).status_code == 429
+    assert "_auth_user_id" not in client.session
+    assert client.post(url, good, REMOTE_ADDR="203.0.113.9").status_code == 302
+
+
 def test_login_does_not_redirect_off_site(seeded, client):
     response = client.post(
         "/accounts/login/?next=https://evil.example/",
@@ -82,6 +95,29 @@ def test_seed_keeps_admin_edits(seeded):
     Product.objects.update(price="999.00")
     call_command("seed")
     assert not Product.objects.exclude(price="999.00").exists()
+
+
+def test_seed_does_not_bring_back_a_renamed_product(seeded):
+    Product.objects.filter(slug="firewall").update(slug="old-firewall")
+    call_command("seed")
+    assert not Product.objects.filter(slug="firewall").exists()
+
+
+def test_demo_account_is_switched_off_without_its_password(seeded, monkeypatch):
+    monkeypatch.delenv("DEMO_ADMIN_PASSWORD")
+    call_command("seed")
+    assert not User.objects.get(username="shopadmin").is_active
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "admin-pass-9!")
+    call_command("seed")
+    assert User.objects.get(username="shopadmin").is_active
+
+
+def test_tidy_deletes_expired_sessions(db):
+    old = SessionStore()
+    old.set_expiry(-1)
+    old.save()
+    call_command("tidy")
+    assert not Session.objects.exists()
 
 
 def test_healthz(client):
@@ -150,3 +186,10 @@ def test_failed_registrations_do_not_use_up_the_limit(client):
     for _ in range(12):
         client.post("/accounts/register/", {"username": "x"}, REMOTE_ADDR="203.0.113.7")
     assert register(client, "olena") == 302
+
+
+def test_scripts_cannot_read_the_cookies(seeded, client):
+    client.get("/accounts/login/")
+    client.post("/accounts/login/", {"username": "customer", "password": "customer-pass-9!"})
+    for name in ("sessionid", "csrftoken"):
+        assert client.cookies[name]["httponly"] and client.cookies[name]["secure"]

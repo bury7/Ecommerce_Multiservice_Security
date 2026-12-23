@@ -25,7 +25,6 @@ class UnpaidOrderExists(Exception):
 
 def place(user_id: int | None, session: SessionBase) -> Order:
     """Create a pending order from the cart and reserve its stock."""
-    _release_abandoned()
     try:
         with transaction.atomic():
             lines = cart.lines(session)
@@ -43,7 +42,9 @@ def place(user_id: int | None, session: SessionBase) -> Order:
                     quantity=quantity,
                 )
     except IntegrityError:
-        raise UnpaidOrderExists from None
+        if Order.objects.filter(user_id=user_id, status=Status.PENDING).exists():
+            raise UnpaidOrderExists from None
+        raise
     logger.info("order %s placed by user %s, total %s", order.pk, user_id, total)
     return order
 
@@ -69,7 +70,7 @@ def refresh(order: Order) -> str | None:
     """
     if order.status != Status.PENDING:
         return None
-    state = None
+    state, abandoned = None, order.created_at < _cutoff()
     # Without a reference the customer never got a payment page, so nobody can have paid.
     if order.payment_ref:
         try:
@@ -79,14 +80,18 @@ def refresh(order: Order) -> str | None:
             return "unreachable"
         state = payment.get("status")
         if state == "paid":
-            if not _matches(order, payment):
+            if _matches(order, payment):
+                if _move(order, Status.PAID):
+                    logger.info("order %s paid", order.pk)
+            else:
                 logger.error("order %s: payment mismatch, got %r", order.pk, payment.get("amount"))
-            elif _move(order, Status.PAID):
-                logger.info("order %s paid", order.pk)
+                # NovaPay cannot close a paid page, so free the stock without asking it.
+                if abandoned:
+                    release(order)
             return state
     if state in ("expired", "voided"):
         release(order)
-    elif order.created_at < _cutoff():
+    elif abandoned:
         _close(order)
     return state
 
@@ -112,15 +117,11 @@ def _close(order: Order) -> bool:
 def _matches(order: Order, payment: dict) -> bool:
     """The test merchant's key is public, so anyone could alter a payment. Check all of it."""
     amount = f"{payments.charge(order.total):.2f}"
-    operations = [
-        (operation.get("external_id"), operation.get("amount"))
-        for operation in payment.get("operations") or []
-    ]
-    return (
-        payment.get("id") == order.payment_ref
-        and payment.get("amount") == amount
-        and operations == [(payments.external_id(order), amount)]
-    )
+    match payment:
+        case {"id": ref, "amount": paid, "operations": [{"external_id": number, "amount": part}]}:
+            expected = (order.payment_ref, payments.external_id(order), amount, amount)
+            return (ref, number, paid, part) == expected
+    return False
 
 
 def release(order: Order) -> None:
@@ -142,8 +143,7 @@ def _cutoff() -> datetime:
     return timezone.now() - timedelta(minutes=payments.LIFETIME_MINUTES)
 
 
-def _release_abandoned() -> None:
-    """Return the stock of orders that nobody paid for in time."""
-    # shortcut: checks 5 old orders per checkout, use a scheduled job if abandoned orders pile up.
-    for order in Order.objects.filter(status=Status.PENDING, created_at__lt=_cutoff())[:5]:
+def release_abandoned() -> None:
+    """Return the stock of orders that nobody paid for in time. The tidy command runs this."""
+    for order in Order.objects.filter(status=Status.PENDING, created_at__lt=_cutoff()):
         refresh(order)
