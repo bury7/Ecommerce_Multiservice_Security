@@ -13,7 +13,7 @@ from shop.models import DemoPayment
 
 Status = DemoPayment.Status
 OPEN = (Status.CREATED, Status.FAILED)
-SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
 
 def page_url(reference: str) -> str:
