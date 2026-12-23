@@ -8,7 +8,7 @@ class ShopConfig(AppConfig):
     name = "shop"
 
     def ready(self) -> None:
-        from shop import security_log  # noqa: F401
+        pass
 
 
 class ShopAdminConfig(admin_apps.AdminConfig):
