@@ -35,13 +35,11 @@ def checkout(request: HttpRequest) -> HttpResponse:
         return redirect("order", order_id=unpaid.pk)
     return_url = settings.SITE_URL + reverse("order", args=[order.pk])
     try:
-        order.payment_ref, order.payment_url = payments.create_page(order, return_url)
+        orders.open_payment(order, return_url)
     except payments.PaymentError as error:
         logger.warning("order %s: no payment page: %s", order.pk, error)
-        orders.release(order)
         messages.error(request, "The payment service is not responding. Please try again.")
         return redirect("cart")
-    order.save(update_fields=["payment_ref", "payment_url"])
     cart.clear(request.session)
     return redirect(order.payment_url)
 
