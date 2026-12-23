@@ -9,7 +9,7 @@ from shop.models import Order, OrderItem, Product, Review
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ("picture", "name", "category", "price", "stock", "position", "is_active")
-    list_display_links = ("picture", "name")
+    list_display_links = ("name",)
     list_editable = ("price", "stock", "position", "is_active")
     list_filter = ("category", "is_active")
     search_fields = ("name", "description")
@@ -32,7 +32,7 @@ class ProductAdmin(admin.ModelAdmin):
     @admin.display(description="")
     def picture(self, product: Product) -> str:
         source = static(f"shop/products/{product.art}.webp")
-        return format_html('<img class="thumb" src="{}" alt="Edit">', source)
+        return format_html('<img class="thumb" src="{}" alt="">', source)
 
 
 @admin.register(Review)
@@ -60,5 +60,5 @@ class OrderAdmin(admin.ModelAdmin):
 
     @admin.display(description="Status", ordering="status")
     def state(self, order: Order) -> str:
-        label = Order.Status(order.status).label
-        return format_html('<span class="status {}">{}</span>', order.status, label)
+        badge = '<span class="status {}">{}</span>'
+        return format_html(badge, order.status, order.get_status_display())

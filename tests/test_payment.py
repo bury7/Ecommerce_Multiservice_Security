@@ -153,8 +153,8 @@ def test_tidy_leaves_fresh_orders_alone(customer, order, novapay):
 
 
 def test_tidy_goes_on_after_an_order_it_cannot_close(customer, order, novapay):
-    stuck, novapay_status = checkout(other_customer(), security_key()), "processing"
-    novapay.set(stuck, status=novapay_status)
+    stuck = checkout(other_customer(), security_key())
+    novapay.set(stuck, status="processing")
     for old in (order, stuck):
         make_old(old)
     call_command("tidy")
