@@ -16,6 +16,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from shop.management.commands import tidy
 from shop.models import Order, OrderItem, Product
 from shop.services import cart, orders, payments
 from tests.fake_novapay import FakeNovaPay
@@ -43,10 +44,20 @@ def order(customer, product):
     return checkout(customer, product, quantity=2)
 
 
+def pay(client, **options):
+    """Press the pay button on the cart page, which sends the total it shows."""
+    return client.post("/checkout/", {"total": client.get("/cart/").context["total"]}, **options)
+
+
 def checkout(client, product, quantity=1):
     client.post(reverse("cart-add", args=[product.pk]), {"quantity": quantity})
-    client.post("/checkout/")
+    pay(client)
     return Order.objects.first()
+
+
+def place(session, **user):
+    user = user or {"user_id": User.objects.get(username="customer").pk}
+    return orders.place(session=session, seen_total=str(cart.total(cart.lines(session))), **user)
 
 
 def stock(product):
@@ -76,12 +87,12 @@ def view(client, order):
 
 def test_checkout_needs_login(client, product):
     client.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
-    assert "/accounts/login/" in client.post("/checkout/")["Location"]
+    assert "/accounts/login/" in pay(client)["Location"]
     assert not Order.objects.exists()
 
 
 def test_checkout_with_empty_cart_creates_nothing(customer):
-    assert customer.post("/checkout/")["Location"] == "/cart/"
+    assert pay(customer)["Location"] == "/cart/"
     assert not Order.objects.exists()
 
 
@@ -112,7 +123,7 @@ def test_last_item_is_sold_once(customer, product):
     bob = other_customer()
     bob.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
     checkout(customer, product)
-    response = bob.post("/checkout/", follow=True)
+    response = pay(bob, follow=True)
     assert "USB port locks" in response.text and "in stock" in response.text
     assert Order.objects.count() == 1
     assert stock(product) == 0
@@ -121,7 +132,7 @@ def test_last_item_is_sold_once(customer, product):
 def test_novapay_down_at_checkout_returns_stock_and_keeps_cart(customer, product, novapay):
     novapay.failure = httpx.ConnectError("down")
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
-    response = customer.post("/checkout/", follow=True)
+    response = pay(customer, follow=True)
     assert "try again" in response.text
     assert Order.objects.get().status == CANCELLED
     assert stock(product) == 3
@@ -130,7 +141,7 @@ def test_novapay_down_at_checkout_returns_stock_and_keeps_cart(customer, product
 
 def test_second_checkout_points_to_the_unpaid_order(customer, order, product):
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
-    response = customer.post("/checkout/")
+    response = pay(customer)
     assert response["Location"] == reverse("order", args=[order.pk])
     assert Order.objects.count() == 1
     assert stock(product) == 1
@@ -261,7 +272,7 @@ def test_order_without_a_payment_page_is_released_once_old(customer, order, prod
 
 def test_checkout_reserves_stock_and_sends_customer_to_novapay(customer, product, novapay):
     customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2})
-    response = customer.post("/checkout/")
+    response = pay(customer)
     order = Order.objects.get()
     assert response["Location"] == order.payment_url
     assert order.payment_url.endswith(f"?sid={order.payment_ref}")
@@ -427,13 +438,13 @@ def test_order_never_exceeds_the_limit_of_an_older_cart(customer, product):
     Product.objects.update(stock=50)
     session = customer.session
     session["cart"] = {str(product.pk): 20}
-    order = orders.place(User.objects.get(username="customer").pk, session)
+    order = place(session)
     assert OrderItem.objects.get(order=order).quantity == cart.MAX_QUANTITY
 
 
 def test_empty_cart_is_never_ordered(customer):
     with pytest.raises(orders.EmptyCart):
-        orders.place(User.objects.get(username="customer").pk, customer.session)
+        place(customer.session)
     assert not Order.objects.exists()
 
 
@@ -445,10 +456,46 @@ def test_tidy_cleans_up_even_if_orders_fail(customer, monkeypatch):
     assert not Session.objects.exists()
 
 
+def test_customer_never_pays_a_price_they_have_not_seen(customer, product):
+    customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
+    seen = customer.get("/cart/").context["total"]
+    Product.objects.update(price="1290.00")
+    page = customer.post("/checkout/", {"total": seen}, follow=True)
+    assert "The total is now 1,290.00 UAH" in page.text
+    assert not Order.objects.exists()
+    pay(customer)
+    assert str(Order.objects.get().total) == "1290.00"
+
+
+def test_cart_page_sends_the_total_it_shows(customer, product):
+    page = customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 2}, follow=True).text
+    assert '<input type="hidden" name="total" value="1980.00">' in page
+
+
+@pytest.mark.parametrize("operations", [[], None])
+def test_paid_answer_without_details_is_not_given_up_on(customer, order, novapay, operations):
+    complete = novapay.sessions[order.payment_ref]["operations"]
+    novapay.pay(order, operations=operations)
+    make_old(order)
+    view(customer, order)
+    assert status(order) == PENDING
+    novapay.set(order, operations=complete)
+    view(customer, order)
+    assert status(order) == PAID
+
+
+def test_tidy_returns_stock_even_if_the_cleanup_fails(customer, order, product, monkeypatch):
+    make_old(order)
+    monkeypatch.setattr(tidy, "call_command", lambda *args, **kwargs: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        call_command("tidy")
+    assert stock(product) == 3
+
+
 def test_customer_is_only_sent_to_novapays_own_page(customer, product, novapay):
     novapay.page = "https://qecom.novapay.ua.evil.example/pay"
     response = customer.post(reverse("cart-add", args=[product.pk]), {"quantity": 1})
-    response = customer.post("/checkout/")
+    response = pay(customer)
     assert response["Location"] == "/cart/"
     assert (Order.objects.get().status, stock(product)) == (CANCELLED, 3)
 
@@ -470,7 +517,7 @@ def test_other_database_errors_are_not_taken_for_an_unpaid_order(customer, produ
     session = customer.session
     cart.add(session, product.pk, 1)
     with pytest.raises(IntegrityError):
-        orders.place(None, session)
+        place(session, user_id=None)
 
 
 def test_largest_possible_order_can_be_read_back(customer, product):
@@ -478,6 +525,6 @@ def test_largest_possible_order_can_be_read_back(customer, product):
     session = customer.session
     for item in Product.objects.all():
         cart.add(session, item.pk, cart.MAX_QUANTITY)
-    order = orders.place(User.objects.get(username="customer").pk, session)
+    order = place(session)
     order.refresh_from_db()
     assert order.total == Decimal("999999.99") * cart.MAX_QUANTITY * Product.objects.count()
