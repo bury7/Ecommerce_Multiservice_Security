@@ -109,3 +109,19 @@ class OrderItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.name}"
+
+
+class DemoPayment(models.Model):
+    class Status(models.TextChoices):
+        CREATED = "created", "Created"
+        FAILED = "failed", "Declined"
+        PAID = "paid", "Paid"
+        EXPIRED = "expired", "Expired"
+
+    reference = models.UUIDField(primary_key=True)
+    external_id = models.CharField(max_length=100)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.CREATED)
+
+    def __str__(self) -> str:
+        return self.external_id

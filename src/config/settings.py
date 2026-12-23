@@ -1,10 +1,12 @@
 import os
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
+
+if "RAILWAY_ENVIRONMENT" in os.environ:
+    raise ImproperlyConfigured("RAILWAY_ENVIRONMENT is set. This lab runs locally only.")
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -13,13 +15,12 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" i
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
 
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000").rstrip("/")
-HTTPS = SITE_URL.startswith("https://")
-ALLOWED_HOSTS = [urlsplit(SITE_URL).hostname or "localhost", "healthcheck.railway.app"]
+SITE_URL = "http://127.0.0.1:8001"
+HTTPS = False
+ALLOWED_HOSTS = ["127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = [SITE_URL]
-
-# Some hosts only take one-line values, so "\\n" also counts as a line break.
-NOVAPAY_PRIVATE_KEY = os.environ.get("NOVAPAY_PRIVATE_KEY", "").replace("\\n", "\n")
+SESSION_COOKIE_NAME = "lab_sessionid"
+CSRF_COOKIE_NAME = "lab_csrftoken"
 
 INSTALLED_APPS = [
     "shop",  # Before the admin, so that its admin templates win.
@@ -64,7 +65,7 @@ TEMPLATES = [
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("DATABASE_PATH", BASE_DIR / "db.sqlite3"),
+        "NAME": Path(os.environ.get("LAB_DATA_DIR", BASE_DIR)) / "lab.sqlite3",
         "OPTIONS": {
             "transaction_mode": "IMMEDIATE",
             "timeout": 10,
@@ -110,7 +111,6 @@ AXES_LOCKOUT_TEMPLATE = "registration/locked.html"
 SESSION_COOKIE_AGE = 24 * 60 * 60
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_HTTPONLY = True
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_HSTS_SECONDS = 365 * 24 * 60 * 60 if HTTPS else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = HTTPS
 SECURE_CSP = {
@@ -118,8 +118,7 @@ SECURE_CSP = {
     "base-uri": [CSP.NONE],
     "object-src": [CSP.NONE],
     "frame-ancestors": [CSP.NONE],
-    # The pay button posts to us and is then redirected to NovaPay.
-    "form-action": [CSP.SELF, "https://qecom.novapay.ua"],
+    "form-action": [CSP.SELF],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.

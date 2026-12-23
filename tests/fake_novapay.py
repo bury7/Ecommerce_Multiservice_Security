@@ -11,7 +11,7 @@ class FakeNovaPay:
         self.sessions: dict[str, dict] = {}
         self.failure: Exception | httpx.Response | None = None
         self.requests: list[httpx.Request] = []
-        self.page = "https://qecom.novapay.ua/external/pay"
+        self.page = "https://testserver/demo-payment/"
         self._ids = count(1)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
