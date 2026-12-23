@@ -1,0 +1,1 @@
+{% load static %}<img class="picture" src="{% static 'shop/products/'|add:name|add:'.webp' %}" width="1000" height="1000" alt=""{% if id %} id="{{ id }}"{% endif %}{% if not first %} loading="lazy"{% endif %}>

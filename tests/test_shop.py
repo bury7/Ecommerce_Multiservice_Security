@@ -1,9 +1,10 @@
 import pytest
+from django.contrib.staticfiles import finders
 from django.test import Client
 from django.urls import reverse
 
-from shop import cart
 from shop.models import Product, Review
+from shop.services import cart
 
 pytestmark = pytest.mark.django_db
 XSS = "<script>alert(1)</script>"
@@ -19,14 +20,14 @@ def add(client, product, **data):
 
 
 def test_catalogue_lists_active_products(client, product):
-    Product.objects.filter(slug="padlock").update(is_active=False)
+    Product.objects.filter(slug="port-locks").update(is_active=False)
     page = client.get("/").text
-    assert "Security key" in page and "Practice padlock" not in page
+    assert "Security key" in page and "USB port locks" not in page
 
 
 def test_search_filters_by_name_or_description(client, product):
     page = client.get("/", {"q": "PHISHING"}).text
-    assert "Security key" in page and "Webcam cover" not in page
+    assert "Security key" in page and "Faraday pouch" not in page
 
 
 @pytest.mark.parametrize("q", ["' OR 1=1 --", "%", "\x00", "x" * 5000])
@@ -63,7 +64,7 @@ def test_cart_adds_up_quantities_and_total(client, product):
     add(client, product, quantity=1)
     assert cart.lines(client.session) == [(product, 3)]
     assert cart.total(client.session) == product.price * 3
-    assert "4,350.00" in client.get("/cart/").text
+    assert "4,470.00" in client.get("/cart/").text
 
 
 @pytest.mark.parametrize("quantity", ["0", "-1", "abc", "", "1.5", str(10**9), "9" * 5000])
@@ -117,13 +118,39 @@ def test_empty_cart_page(client, db):
 
 
 def test_category_filter_works_together_with_search(client, product):
-    page = client.get("/", {"category": "locks"})
-    assert {p.slug for p in page.context["products"]} == {"padlock", "cable-lock"}
-    page = client.get("/", {"category": "locks", "q": "steel"})
-    assert [p.slug for p in page.context["products"]] == ["cable-lock"]
+    page = client.get("/", {"category": "workshop"})
+    slugs = {p.slug for p in page.context["products"]}
+    assert slugs == {"board-computer", "power-meter", "repair-kit"}
+    page = client.get("/", {"category": "workshop", "q": "linux"})
+    assert [p.slug for p in page.context["products"]] == ["board-computer"]
 
 
 def test_unknown_category_shows_nothing(client, product):
     response = client.get("/", {"category": "' OR 1=1 --"})
     assert response.status_code == 200
     assert not response.context["products"]
+
+
+def test_home_page_sells_everything_and_links_to_each_category(client, product):
+    page = client.get("/").text
+    for item in Product.objects.all():
+        assert reverse("product", args=[item.slug]) in page
+        assert reverse("cart-add", args=[item.pk]) in page
+    for category in Product.Category.values:
+        assert f'href="?category={category}"' in page
+
+
+def test_sold_out_product_has_no_buy_button(client, product):
+    Product.objects.filter(pk=product.pk).update(stock=0)
+    page = client.get("/").text
+    assert "Sold out" in page and reverse("cart-add", args=[product.pk]) not in page
+
+
+def test_shop_shows_products_in_the_order_the_admin_chose(client, product):
+    Product.objects.filter(slug="repair-kit").update(position=0)
+    assert client.get("/").context["products"][0].slug == "repair-kit"
+
+
+@pytest.mark.parametrize("name", [*Product.Art.values, *Product.Category.values])
+def test_every_picture_exists(name):
+    assert finders.find(f"shop/products/{name}.webp")

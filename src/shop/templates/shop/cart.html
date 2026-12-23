@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Cart · Keyhole{% endblock %}
+{% block content %}
+<h1>Cart</h1>
+{% if lines %}
+<table>
+  <thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Price, UAH</th><td></td></tr></thead>
+  <tbody>
+  {% for product, quantity, price in lines %}
+    <tr>
+      <td class="item">{% include "shop/_picture.html" with name=product.art %}<a href="{% url 'product' product.slug %}">{{ product.name }}</a></td>
+      <td class="num">{{ quantity }}</td>
+      <td class="num">{{ price|floatformat:"2g" }}</td>
+      <td class="num"><form method="post" action="{% url 'cart-remove' product.pk %}">{% csrf_token %}<button class="link" aria-label="Remove {{ product.name }}">Remove</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th>Total</th><td></td><td class="num price">{{ total|floatformat:"2g" }}</td><td></td></tr></tfoot>
+</table>
+{% if user.is_authenticated %}
+<form method="post" action="{% url 'checkout' %}">{% csrf_token %}<button>Pay {{ total|floatformat:"2g" }} UAH</button></form>
+{% include "shop/_test_cards.html" %}
+{% else %}
+<p><a class="button" href="{% url 'login' %}?next={% url 'cart' %}">Log in to pay</a></p>
+{% endif %}
+{% else %}
+<p>Your cart is empty. <a href="{% url 'catalogue' %}">See all products</a></p>
+{% endif %}
+{% endblock %}

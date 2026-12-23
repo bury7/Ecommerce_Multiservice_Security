@@ -1,15 +1,18 @@
 # Keyhole
 
-A small online shop for security gadgets, built with Django and SQLite. The project
+An online shop for security and network hardware, built with Django and SQLite. The project
 is about its security: build a shop, attack it, fix it, attack it again.
 
-Payments use NovaPay's public test merchant. No real money moves and nothing is shipped.
-[NovaPay's dummy cards](https://novapay.readme.io/reference/testing-data):
+Payments go through NovaPay's public test merchant, which takes only
+[dummy cards](https://novapay.readme.io/reference/testing-data):
 
 | Card | Expiry | CVV | Result |
 |---|---|---|---|
 | `5269 6190 0100 0233` | 03/31 | 142 | paid |
 | `4134 1700 0001 3088` | 11/24 | 045 | declined |
+
+From 500 UAH up NovaPay asks for 3-D Secure, which these cards cannot pass. So the shop charges
+1% of an order's total (`TEST_SHARE` in `src/shop/services/payments.py`) and checks that exact amount.
 
 Payments need NovaPay's test key. Copy the merchant's private key (`Приватний ключ мерчанта`) from
 [NovaPay's docs](https://novapay.readme.io/reference/authentication) into `novapay_test_key.pem`, which
@@ -29,9 +32,9 @@ Without Docker, for development:
 uv sync
 export DEBUG=1 DEMO_CUSTOMER_PASSWORD=local-customer-1 DEMO_ADMIN_PASSWORD=local-admin-1
 export NOVAPAY_PRIVATE_KEY="$(cat novapay_test_key.pem)"
-uv run python manage.py migrate
-uv run python manage.py seed
-uv run python manage.py runserver
+uv run python src/manage.py migrate
+uv run python src/manage.py seed
+uv run python src/manage.py runserver
 ```
 
 Open http://localhost:8000. The local accounts are `customer` / `local-customer-1` and
@@ -56,6 +59,22 @@ Open http://localhost:8000. The local accounts are `customer` / `local-customer-
 | Add and change products | no | yes |
 | See all orders, delete reviews | no | yes |
 | Manage users, change orders | no | no |
+
+## Layout
+
+```
+src/config/          settings, URLs, WSGI
+src/shop/views/      one module per area: catalogue, cart, orders, accounts
+src/shop/services/   cart, order and payment logic, with no HTML or forms
+src/shop/templates/  pages, and the admin's look
+src/shop/static/     styles, font and product pictures
+tests/               pytest suite with an in-memory NovaPay
+tools/               the Blender script that draws the product pictures
+docker/              container start-up
+```
+
+The site has no JavaScript of its own. The pictures are renders of our own models. To draw them again:
+`uv run --no-project --python 3.13 --with bpy==5.3.1 tools/render_products.py`.
 
 ## Checks
 

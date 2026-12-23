@@ -1,8 +1,6 @@
 *
-!config
-!shop
-!manage.py
-!entrypoint.sh
+!src
+!docker/entrypoint.sh
 !pyproject.toml
 !uv.lock
 !.python-version

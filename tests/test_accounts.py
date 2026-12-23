@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 def start_app(**env):
     return subprocess.run(
-        [sys.executable, "manage.py", "check"],
+        [sys.executable, "src/manage.py", "check"],
         env={"PATH": os.environ["PATH"], **env},
         capture_output=True,
         text=True,

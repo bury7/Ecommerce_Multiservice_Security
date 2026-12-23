@@ -19,14 +19,15 @@ exclude-newer = "7 days"  # skip releases too new for a bad one to have been spo
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
-pythonpath = ["."]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-n 4"
 filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["shop/migrations"]
+extend-exclude = ["src/shop/migrations"]
+src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "DJ", "S", "SIM", "RUF"]
@@ -44,3 +45,6 @@ dev = [
     "ruff",
     "ty",
 ]
+
+[tool.ty.src]
+exclude = ["tools"]  # runs in Blender's Python, not in the project's

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} · Keyhole{% endblock %}
+{% block content %}
+<article class="product">
+  <div class="stage">{% include "shop/_picture.html" with name=product.art first=True id="picture-"|add:product.slug %}</div>
+  <div class="details">
+    <p class="muted"><a href="{% url 'catalogue' %}?category={{ product.category }}">{{ product.get_category_display }}</a></p>
+    <h1>{{ product.name }}</h1>
+    <p>{{ product.description }}</p>
+    <p class="price big">{{ product.price|floatformat:"-2g" }} UAH</p>
+    {% if product.stock %}
+    <form method="post" action="{% url 'cart-add' product.pk %}">
+      {% csrf_token %}
+      <label class="hidden" for="id_quantity">Quantity</label>
+      <div class="row">{{ quantity_form.quantity }}<button>Add to cart</button></div>
+      <p class="muted">{{ product.stock }} in stock</p>
+    </form>
+    {% else %}<p class="notice">Sold out</p>{% endif %}
+  </div>
+</article>
+<section class="reviews">
+  <h2>Reviews</h2>
+  {% for review in reviews %}
+  <figure><blockquote>{{ review.text|linebreaksbr }}</blockquote><figcaption>{{ review.user.username }}, {{ review.created_at|date:"j F Y" }}</figcaption></figure>
+  {% empty %}<p class="muted">No reviews yet.</p>{% endfor %}
+  {% if user.is_authenticated %}
+  <form method="post" action="{% url 'review' product.slug %}">{% csrf_token %}{{ review_form.as_p }}<button class="quiet">Post review</button></form>
+  {% else %}<p><a href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in</a> to write a review.</p>{% endif %}
+</section>
+{% endblock %}

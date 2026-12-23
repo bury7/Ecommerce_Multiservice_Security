@@ -29,8 +29,8 @@ jobs:
           SECRET_KEY: ci-only-value-long-enough-for-the-deploy-check-0123456789-abcdef
           SITE_URL: https://example.com
         run: |
-          uv run python manage.py makemigrations --check --dry-run
-          uv run python manage.py check --deploy --fail-level WARNING
+          uv run python src/manage.py makemigrations --check --dry-run
+          uv run python src/manage.py check --deploy --fail-level WARNING
 
   security:
     runs-on: ubuntu-latest
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: bandit
-        run: uvx bandit@1.9.4 -r config shop
+        run: uvx bandit@1.9.4 -r src
       - name: pip-audit
         run: |
           uv export --quiet --no-dev --format requirements-txt > requirements.txt

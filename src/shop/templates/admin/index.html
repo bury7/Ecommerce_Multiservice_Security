@@ -1,0 +1,13 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<div class="figures">
+  {% if paid is not None %}
+  <a href="{% url 'admin:shop_order_changelist' %}?status__exact=paid"><strong>{{ income|floatformat:"2g" }} UAH</strong>from {{ paid }} paid order{{ paid|pluralize }}</a>
+  <a href="{% url 'admin:shop_order_changelist' %}?status__exact=pending"><strong>{{ waiting }}</strong>waiting for payment</a>
+  {% endif %}
+  {% if low_stock is not None %}
+  <div><strong>{{ low_stock|length }}</strong>running low{% for product in low_stock %}<a href="{% url 'admin:shop_product_change' product.pk %}">{{ product.name }}: {{ product.stock }} left</a>{% endfor %}</div>
+  {% endif %}
+</div>
+{{ block.super }}
+{% endblock %}
