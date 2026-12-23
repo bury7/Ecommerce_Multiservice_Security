@@ -15,8 +15,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" i
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
 
-SITE_URL = "http://127.0.0.1:8001"
-HTTPS = False
+HTTPS = os.environ.get("HTTPS") == "1"
+SITE_URL = f"{'https' if HTTPS else 'http'}://127.0.0.1:8001"
 ALLOWED_HOSTS = ["127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = [SITE_URL]
 SESSION_COOKIE_NAME = "lab_sessionid"
