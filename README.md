@@ -1,19 +1,33 @@
-# Keyhole — OWASP Top 10:2025 vulnerable lab
+# Keyhole — e-commerce security lab (OWASP Top 10:2025)
 
-A deliberately insecure build of the **Keyhole** online shop, used for hands-on
-penetration testing. Every OWASP Top 10:2025 category is planted as a real,
-exploitable flaw, and each one is proven with screenshots in
-[`evidence/vuln/`](evidence/vuln).
+**Keyhole** is a small online shop — catalogue, cart, reviews, orders and a
+local payment simulator — with two authenticated roles (customer, shop admin).
+This repository is a complete security exercise: build the app, plant the OWASP
+Top 10:2025 vulnerabilities, penetration-test them, fix them, and re-test.
 
-> ⚠️ **Never deploy this branch.** It binds to `127.0.0.1` only, uses a local
-> payment **simulator** (no real cards, external services or merchant keys), and
-> refuses to start when `RAILWAY_ENVIRONMENT` is set. The hardened, flaw-free
-> version lives on the **`main`** branch.
+It ships as **two branches** (this document and the evidence are identical on both):
 
-## Run locally
+| Branch | Build | URL |
+|---|---|---|
+| [`main-vuln`](../../tree/main-vuln) | vulnerable lab — all flaws planted & exploited | `http://127.0.0.1:8001` |
+| [`main`](../../tree/main) | hardened — every flaw fixed | `https://127.0.0.1:8001` |
+
+## Safety — why a local payment simulator (not NovaPay)
+
+Both builds replace the real NovaPay checkout with a **local payment simulator**.
+The vulnerable branch is deliberately broken and may be published to GitHub and
+attacked, so it must never touch the real payment integration or its private key.
+The simulator keeps the whole lab self-contained and offline — no cards, no
+external services, no merchant keys. Both builds also bind to `127.0.0.1` only
+and refuse to start when `RAILWAY_ENVIRONMENT` is set. **Never deploy the
+vulnerable branch.**
+
+## Run
+
+Vulnerable lab (`main-vuln`, HTTP) / hardened build (`main`, HTTPS, self-signed):
 
 ```sh
-docker compose --env-file /dev/null up --build     # http://127.0.0.1:8001
+docker compose --env-file /dev/null up --build     # http(s)://127.0.0.1:8001
 ```
 
 | Account | Password | Role |
@@ -24,18 +38,20 @@ docker compose --env-file /dev/null up --build     # http://127.0.0.1:8001
 Register another test customer from the login screen if needed. Stop with
 `docker compose --env-file /dev/null down`.
 
-## The ten planted vulnerabilities
+## The ten vulnerabilities
 
-| OWASP 2025 | Flaw | Location | Fixed on `main` |
+Found and exploited on `main-vuln`, fixed on `main`:
+
+| OWASP 2025 | Flaw | Location | Fix on `main` |
 |---|---|---|---|
-| **A01** Broken Access Control | IDOR — order pages don't check ownership | `src/shop/views/orders.py` | ownership filter restored |
-| **A02** Security Misconfiguration | `DEBUG=True` leaks tracebacks & settings | `src/config/settings.py` | `DEBUG=False` |
+| **A01** Broken Access Control | IDOR — order pages don't check ownership | `src/shop/views/orders.py` | filter by `user=request.user` (others → 404) |
+| **A02** Security Misconfiguration | `DEBUG=True` leaks tracebacks & settings | `src/config/settings.py` | `DEBUG=False`, generic errors |
 | **A03** Supply Chain | gunicorn `21.2.0` (CVE-2024-1135) | `pyproject.toml` | `gunicorn>=27.0.1` |
-| **A04** Cryptographic Failures | passwords hashed with MD5 | `src/config/settings.py` | PBKDF2 |
+| **A04** Cryptographic Failures | passwords hashed with MD5 | `src/config/settings.py` | PBKDF2 (Django default) |
 | **A05** Injection | SQL injection in product search | `src/shop/views/catalogue.py` | ORM (parametrized) |
 | **A05** Injection | stored XSS in reviews | `templates/shop/product.html` | output escaped |
 | **A05** Injection | CSP allows `unsafe-inline` | `src/config/settings.py` | no `unsafe-inline` |
-| **A06** Insecure Design | cart trusts a client-supplied price | `src/shop/services/cart.py` | server price only |
+| **A06** Insecure Design | cart trusts a client-supplied price | `src/shop/services/cart.py` | catalogue price only |
 | **A07** Authentication Failures | lockout trusts `X-Forwarded-For` | `src/config/ip.py` | real `REMOTE_ADDR` |
 | **A09** Logging Failures | auth events are never logged | `src/shop/apps.py` | logging wired up |
 | **A10** Mishandling Exceptions | failed payment doesn't release stock | `src/shop/services/orders.py` | stock released |
@@ -46,11 +62,11 @@ Register another test customer from the login screen if needed. Stop with
 ## Proof of exploitation
 
 Full evidence (automated scans + manual PoCs) is in [`evidence/vuln/`](evidence/vuln).
-Highlights below.
+Highlights:
 
 ### A05 — SQL injection → full database read
 `GET /?q=` builds raw SQL by string formatting. A balanced-paren payload errors,
-and a `UNION` dumps every password hash. `sqlmap` confirms it independently.
+a `UNION` dumps every password hash, and `sqlmap` confirms it independently.
 
 ![SQLi 500 error](evidence/vuln/images/28-sqli-burp-error.png)
 ![UNION dumps password hashes](evidence/vuln/images/29-sqli-burp-union-dump.png)
@@ -61,8 +77,8 @@ A review body renders as raw HTML, so `<script>` runs for every visitor.
 ![Stored XSS alert](evidence/vuln/images/31-xss-stored-alert.png)
 
 ### A05 / A03 — Weak CSP & leaked server banner
-The CSP allows `script-src 'unsafe-inline'` (why the XSS runs), and the
-`Server` header reveals the vulnerable gunicorn (A03).
+The CSP allows `script-src 'unsafe-inline'` (why the XSS runs), and the `Server`
+header reveals the vulnerable gunicorn (A03).
 
 ![CSP unsafe-inline and Server header](evidence/vuln/images/33-csp-unsafe-inline.png)
 
@@ -103,11 +119,27 @@ A payment-provider failure during checkout never returns the reserved stock.
 
 ![Stock leaked](evidence/vuln/images/43-a10-stock-leak.png)
 
+## Extra hardening on `main` (beyond the fixes)
+
+- **HTTPS + HSTS**, `Secure` / `HttpOnly` / `SameSite=Strict` cookies
+- **Security-headers middleware**: Content-Security-Policy, Permissions-Policy,
+  Cross-Origin-Embedder-Policy, Cross-Origin-Resource-Policy,
+  X-Permitted-Cross-Domain-Policies, X-Content-Type-Options, X-Frame-Options
+- Uncommon HTTP methods rejected (`405`)
+- RSA-3072 signing key for the payment simulator
+- `django-axes` lockout after 5 failures per account/IP
+
+## Evidence layout
+
+- [`evidence/vuln/`](evidence/vuln) — findings against the vulnerable lab
+  (ZAP, Nuclei, Bandit, Semgrep, pip-audit, Trivy + manual PoCs and recon).
+- [`evidence/fix/`](evidence/fix) — re-tests against the hardened build showing
+  each flaw is closed.
+
 ## How it was tested
 
 - **Recon:** `nmap`, `nikto`, `whatweb`, `ffuf` — see `evidence/vuln/manual/`.
-- **Automated:** OWASP ZAP (baseline + full), Nuclei, Bandit, Semgrep, pip-audit,
-  Trivy — reports in `evidence/vuln/`.
+- **Automated:** OWASP ZAP (baseline + full), Nuclei, Bandit, Semgrep, pip-audit, Trivy.
 - **Manual:** Burp Suite (Repeater, Intruder, Proxy), `sqlmap`, John the Ripper.
 
 ## Roles
