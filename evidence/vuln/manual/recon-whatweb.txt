@@ -1,0 +1,76 @@
+WhatWeb report for [1m[34mhttp://127.0.0.1:8001[0m
+Status    : 200 OK
+Title     : [1m[33mKeyhole[0m
+IP        : 127.0.0.1
+Country   : [1m[31mRESERVED, ZZ[0m
+
+Summary   : [1mCookies[0m[[0m[22mlab_csrftoken[0m], [1mDjango[0m, [1mHTML5[0m, [1mHTTPServer[0m[[1m[36mgunicorn[0m], [1mHttpOnly[0m[[0m[22mlab_csrftoken[0m], [1mScript[0m, [1mUncommonHeaders[0m[[0m[22mcontent-security-policy,x-content-type-options,referrer-policy,cross-origin-opener-policy[0m], [1mX-Frame-Options[0m[[0m[22mDENY[0m]
+
+Detected Plugins:
+[ [1mCookies[0m ]
+	Display the names of cookies in the HTTP headers. The 
+	values are not returned to save on space. 
+
+	String       : [1m[36mlab_csrftoken[0m
+
+[ [1mDjango[0m ]
+	Django is a high-level Python Web framework that encourages 
+	rapid development and clean, pragmatic design. 
+
+	Website     : https://www.djangoproject.com/
+
+[ [1mHTML5[0m ]
+	HTML version 5, detected by the doctype declaration 
+
+
+[ [1mHTTPServer[0m ]
+	HTTP server header string. This plugin also attempts to 
+	identify the operating system from the server header. 
+
+	String       : [1m[36mgunicorn[0m (from server string)
+
+[ [1mHttpOnly[0m ]
+	If the HttpOnly flag is included in the HTTP set-cookie 
+	response header and the browser supports it then the cookie 
+	cannot be accessed through client side script - More Info: 
+	http://en.wikipedia.org/wiki/HTTP_cookie 
+
+	String       : [1m[36mlab_csrftoken[0m
+
+[ [1mScript[0m ]
+	This plugin detects instances of script HTML elements and 
+	returns the script language/type. 
+
+
+[ [1mUncommonHeaders[0m ]
+	Uncommon HTTP server headers. The blacklist includes all 
+	the standard headers and many non standard but common ones. 
+	Interesting but fairly common headers should have their own 
+	plugins, eg. x-powered-by, server and x-aspnet-version. 
+	Info about headers can be found at www.http-stats.com 
+
+	String       : [1m[36mcontent-security-policy,x-content-type-options,referrer-policy,cross-origin-opener-policy[0m (from headers)
+
+[ [1mX-Frame-Options[0m ]
+	This plugin retrieves the X-Frame-Options value from the 
+	HTTP header. - More Info: 
+	http://msdn.microsoft.com/en-us/library/cc288472%28VS.85%29.
+	aspx
+
+	String       : [1m[36mDENY[0m
+
+HTTP Headers:
+	HTTP/1.1 200 OK
+	Server: gunicorn
+	Date: Thu, 24 Dec 2026 19:36:47 GMT
+	Connection: close
+	Content-Type: text/html; charset=utf-8
+	X-Frame-Options: DENY
+	Vary: Cookie
+	Content-Length: 12865
+	Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'
+	X-Content-Type-Options: nosniff
+	Referrer-Policy: same-origin
+	Cross-Origin-Opener-Policy: same-origin
+	Set-Cookie: lab_csrftoken=sTQib54ELwTJ45aMJSjgiM5HOYAHiC1P; expires=Thu, 23 Dec 2027 19:36:47 GMT; HttpOnly; Max-Age=31449600; Path=/; SameSite=Lax
+	

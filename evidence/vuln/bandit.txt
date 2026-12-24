@@ -1,0 +1,31 @@
+Run started:2026-12-23 13:22:04.392620+00:00
+
+Test results:
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src/shop/views/catalogue.py:22:41
+21	            where += f" AND category = '{category}'"
+22	        products = Product.objects.raw(f"SELECT * FROM shop_product WHERE {where}")  # noqa: S608
+23	    context = {
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 1277
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 1
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 1
+		Medium: 0
+		High: 0
+Files skipped (0):

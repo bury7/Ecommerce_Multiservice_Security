@@ -1,0 +1,2 @@
+customer:$dynamic_4$a5e326fea45bf3e9122ca8b7ddcfeee9$LGHWwT0KGmidNH4JwBHI77
+shopadmin:$dynamic_4$62d7f221f8a1c18768bce0f452d0eeaf$A9H3wqCqjJOB9k4Qj1K63p

@@ -1,0 +1,15 @@
+                  
+                  
+┌────────────────┐
+│ 1 Code Finding │
+└────────────────┘
+                                                 
+  [36m[22m[24m  src/shop/services/simulator.py[0m
+    ❯❱ [1mpython.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size[0m
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          RSA keys should be at least 3072 bits; 2048-bit keys are only acceptable for legacy support. Plan a
+          migration to post-quantum algorithms such as ML-KEM (key establishment) or ML-DSA (signatures).    
+          Details: https://sg.run/RoQq                                                                       
+                                                                                                             
+           [32m▶▶┆ Autofix ▶ [0m3072
+           16┆ SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)

@@ -1,0 +1,11 @@
+123456
+password
+admin
+qwerty
+letmein
+welcome
+changeme
+local-user-1
+local-customer-1
+local-admin-1
+P@ssw0rd
