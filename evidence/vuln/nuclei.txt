@@ -1,0 +1,10 @@
+[[92mcookies-without-secure[0m] [[94mjavascript[0m] [[34minfo[0m] 127.0.0.1:8001 [[96m"lab_csrftoken"[0m]
+[[92mwaf-detect[0m:[1;92mapachegeneric[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mdjango-debug-config-enabled[0m] [[94mhttp[0m] [[33mmedium[0m] http://127.0.0.1:8001/NON_EXISTING_PATH/
+[[92mhttp-missing-security-headers[0m:[1;92mcross-origin-embedder-policy[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mhttp-missing-security-headers[0m:[1;92mcross-origin-resource-policy[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mhttp-missing-security-headers[0m:[1;92mstrict-transport-security[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mhttp-missing-security-headers[0m:[1;92mpermissions-policy[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mhttp-missing-security-headers[0m:[1;92mx-permitted-cross-domain-policies[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92mform-detection[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001
+[[92moptions-method[0m] [[94mhttp[0m] [[34minfo[0m] http://127.0.0.1:8001 [[96m"GET, HEAD"[0m]

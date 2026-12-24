@@ -1,0 +1,5 @@
+[2K                        [Status: 200, Size: 12865, Words: 1414, Lines: 306, Duration: 125ms][0m
+[2Kadmin                   [Status: 301, Size: 0, Words: 1, Lines: 1, Duration: 92ms][0m
+[2Kcart                    [Status: 301, Size: 0, Words: 1, Lines: 1, Duration: 149ms][0m
+[2Kcheckout                [Status: 301, Size: 0, Words: 1, Lines: 1, Duration: 136ms][0m
+[2Korders                  [Status: 301, Size: 0, Words: 1, Lines: 1, Duration: 148ms][0m
