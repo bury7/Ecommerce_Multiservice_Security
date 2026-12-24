@@ -1,7 +1,7 @@
 # Keyhole — e-commerce security lab (OWASP Top 10:2025)
 
 **Keyhole** is a small online shop — catalogue, cart, reviews, orders and a
-local payment simulator — with two authenticated roles (customer, shop admin).
+NovaPay test checkout — with two authenticated roles (customer, shop admin).
 This repository is a complete security exercise: build the app, plant the OWASP
 Top 10:2025 vulnerabilities, penetration-test them, fix them, and re-test.
 
@@ -12,23 +12,27 @@ It ships as **two branches** (this document and the evidence are identical on bo
 | [`main-vuln`](../../tree/main-vuln) | vulnerable lab — all flaws planted & exploited | `http://127.0.0.1:8001` |
 | [`main`](../../tree/main) | hardened — every flaw fixed | `https://127.0.0.1:8001` |
 
-## Safety — why a local payment simulator (not NovaPay)
+## Safety — NovaPay test environment
 
-Both builds replace the real NovaPay checkout with a **local payment simulator**.
-The vulnerable branch is deliberately broken and may be published to GitHub and
-attacked, so it must never touch the real payment integration or its private key.
-The simulator keeps the whole lab self-contained and offline — no cards, no
-external services, no merchant keys. Both builds also bind to `127.0.0.1` only
-and refuse to start when `RAILWAY_ENVIRONMENT` is set. **Never deploy the
-vulnerable branch.**
+Both builds pay through NovaPay's public **test** environment: a shared test
+merchant that takes only dummy cards, charges 1% of the total, and moves no real
+money. Its signing key is NovaPay's published test key, read from
+`NOVAPAY_PRIVATE_KEY` at run time and never committed. Both builds bind to
+`127.0.0.1` only and refuse to start when `RAILWAY_ENVIRONMENT` is set — the
+vulnerable branch may be published to GitHub and attacked locally, but
+**must never be deployed**.
 
 ## Run
 
 Vulnerable lab (`main-vuln`, HTTP) / hardened build (`main`, HTTPS, self-signed):
 
 ```sh
-docker compose --env-file /dev/null up --build     # http(s)://127.0.0.1:8001
+export NOVAPAY_PRIVATE_KEY="$(cat novapay_test_key.pem)"   # NovaPay's published test key
+docker compose --env-file /dev/null up --build             # http(s)://127.0.0.1:8001
 ```
+
+Browsing works without the key; only checkout needs it (without it, a payment
+attempt fails cleanly and the order is cancelled).
 
 | Account | Password | Role |
 |---|---|---|
@@ -126,7 +130,6 @@ A payment-provider failure during checkout never returns the reserved stock.
   Cross-Origin-Embedder-Policy, Cross-Origin-Resource-Policy,
   X-Permitted-Cross-Domain-Policies, X-Content-Type-Options, X-Frame-Options
 - Uncommon HTTP methods rejected (`405`)
-- RSA-3072 signing key for the payment simulator
 - `django-axes` lockout after 5 failures per account/IP
 
 ## Evidence layout
