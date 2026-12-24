@@ -5,6 +5,7 @@ services:
     ports: ["127.0.0.1:8001:8001"]
     environment:
       RAILWAY_ENVIRONMENT:
+      NOVAPAY_PRIVATE_KEY: ${NOVAPAY_PRIVATE_KEY:-}
       DEMO_CUSTOMER_PASSWORD: local-customer-1
       DEMO_ADMIN_PASSWORD: local-admin-1
     volumes: ["lab-data:/data"]

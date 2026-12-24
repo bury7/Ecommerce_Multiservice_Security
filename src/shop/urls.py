@@ -1,7 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from shop.views import accounts, cart, catalogue, health, orders, simulator
+from shop.views import accounts, cart, catalogue, health, orders
 
 urlpatterns = [
     path("", catalogue.catalogue, name="catalogue"),
@@ -10,7 +10,6 @@ urlpatterns = [
     path("cart/", cart.show_cart, name="cart"),
     path("cart/add/<int:product_id>/", cart.cart_add, name="cart-add"),
     path("cart/remove/<int:product_id>/", cart.cart_remove, name="cart-remove"),
-    path("demo-payment/", simulator.demo_payment, name="demo-payment"),
     path("checkout/", orders.checkout, name="checkout"),
     path("orders/", orders.order_list, name="orders"),
     path("orders/<int:order_id>/", orders.order_detail, name="order"),
