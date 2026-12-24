@@ -22,6 +22,9 @@ CSRF_TRUSTED_ORIGINS = [SITE_URL]
 SESSION_COOKIE_NAME = "lab_sessionid"
 CSRF_COOKIE_NAME = "lab_csrftoken"
 
+# Some hosts only take one-line values, so "\\n" also counts as a line break.
+NOVAPAY_PRIVATE_KEY = os.environ.get("NOVAPAY_PRIVATE_KEY", "").replace("\\n", "\n")
+
 INSTALLED_APPS = [
     "shop",  # Before the admin, so that its admin templates win.
     "shop.apps.ShopAdminConfig",
@@ -120,7 +123,8 @@ SECURE_CSP = {
     "base-uri": [CSP.NONE],
     "object-src": [CSP.NONE],
     "frame-ancestors": [CSP.NONE],
-    "form-action": [CSP.SELF],
+    # The pay button posts to us and is then redirected to NovaPay.
+    "form-action": [CSP.SELF, "https://qecom.novapay.ua"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.

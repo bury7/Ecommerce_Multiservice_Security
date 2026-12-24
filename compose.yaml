@@ -6,6 +6,7 @@ services:
     environment:
       RAILWAY_ENVIRONMENT:
       HTTPS: "1"
+      NOVAPAY_PRIVATE_KEY: ${NOVAPAY_PRIVATE_KEY:-}
       DEMO_CUSTOMER_PASSWORD: local-customer-1
       DEMO_ADMIN_PASSWORD: local-admin-1
     volumes: ["lab-data:/data"]
