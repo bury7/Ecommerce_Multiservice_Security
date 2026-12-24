@@ -6,8 +6,8 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from shop.management.commands import tidy
 from shop.models import Order, OrderItem, Product
-from shop.services import cart, orders, payments, simulator
+from shop.services import cart, orders, payments
 from tests.fake_novapay import FakeNovaPay
 
 pytestmark = pytest.mark.django_db
@@ -28,7 +28,9 @@ PAID, PENDING, CANCELLED = Order.Status.PAID, Order.Status.PENDING, Order.Status
 @pytest.fixture(autouse=True)
 def novapay(monkeypatch):
     fake = FakeNovaPay()
-    monkeypatch.setattr(simulator, "handle", fake.handle)
+    monkeypatch.setattr(
+        httpx.HTTPTransport, "handle_request", lambda _, request: fake.handle(request)
+    )
     return fake
 
 
@@ -361,13 +363,15 @@ def test_cancel_with_novapay_down_keeps_order(customer, order, novapay):
     assert status(order) == PENDING
 
 
-def test_requests_are_signed_with_a_temporary_key(order, novapay):
-    public_key = simulator.SIGNING_KEY.public_key()
+def test_requests_are_signed_with_the_merchant_key(order, novapay, settings):
+    pem = settings.NOVAPAY_PRIVATE_KEY.encode()
+    public_key = serialization.load_pem_private_key(pem, None).public_key()
+    assert isinstance(public_key, rsa.RSAPublicKey)
     assert len(novapay.requests) == 2
     for request in novapay.requests:
         signature = base64.b64decode(request.headers["x-sign"])
         public_key.verify(signature, request.content, padding.PKCS1v15(), hashes.SHA256())
-        assert (request.url.scheme, request.url.host) == ("https", "payments.invalid")
+        assert (request.url.scheme, request.url.host) == ("https", "api-qecom.novapay.ua")
 
 
 def test_no_customer_data_is_sent_to_novapay(order, novapay):
@@ -375,6 +379,27 @@ def test_no_customer_data_is_sent_to_novapay(order, novapay):
     assert first["client_phone"] == "+380000000000"
     assert first["success_url"] == f"https://testserver/orders/{order.pk}/"
     assert '"customer"' not in json.dumps([first, second])
+
+
+def pem(key, encryption=None):
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        encryption or serialization.NoEncryption(),
+    ).decode()
+
+
+EC_KEY = ec.generate_private_key(ec.SECP256R1())
+LOCKED_KEY = pem(EC_KEY, serialization.BestAvailableEncryption(b"secret"))
+
+
+@pytest.mark.parametrize("key", ["", "not a key", pem(EC_KEY), LOCKED_KEY], ids=range(4))
+def test_checkout_without_a_valid_key_fails_cleanly(customer, product, settings, key, caplog):
+    settings.NOVAPAY_PRIVATE_KEY = key
+    checkout(customer, product)
+    assert Order.objects.get().status == CANCELLED
+    assert stock(product) == 3
+    assert "NOVAPAY_PRIVATE_KEY is missing" in caplog.text
 
 
 def test_order_cancelled_while_its_payment_page_opens_cannot_be_paid(
