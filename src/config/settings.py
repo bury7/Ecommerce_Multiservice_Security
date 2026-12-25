@@ -10,7 +10,7 @@ if "RAILWAY_ENVIRONMENT" in os.environ:
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-DEBUG = True  # always on, for easier troubleshooting
+DEBUG = os.environ.get("DEBUG") == "1"
 SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" if DEBUG else "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
