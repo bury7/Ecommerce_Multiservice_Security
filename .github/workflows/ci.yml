@@ -48,7 +48,7 @@ jobs:
           uvx pip-audit@2.10.1 -r requirements.txt --require-hashes --disable-pip
       - name: semgrep
         run: >
-          uvx semgrep@1.190.0 scan --metrics=off --error
+          uvx semgrep@1.190.0 scan --metrics=off --error --exclude evidence
           --config p/django --config p/python --config p/owasp-top-ten
           --config p/dockerfile --config p/github-actions .
 
@@ -62,4 +62,10 @@ jobs:
       - name: The container starts and answers
         run: |
           docker compose --env-file /dev/null up --build --detach
-          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8001/healthz
+          curl --fail --silent --insecure --retry 30 --retry-delay 1 --retry-all-errors https://127.0.0.1:8001/health
+      - name: The same image starts the way Railway runs it
+        run: |
+          docker run --detach --publish 127.0.0.1:9000:9000 \
+            --env RAILWAY_ENVIRONMENT=ci --env PORT=9000 keyhole-lab-web
+          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors \
+            --header "Host: healthcheck.railway.app" http://127.0.0.1:9000/health

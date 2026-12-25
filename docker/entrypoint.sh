@@ -8,7 +8,7 @@ mkdir -p /data
 chown app /data
 export HOME=/tmp
 exec setpriv --reuid=app --regid=app --init-groups --no-new-privs sh -ec '
-  SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(64))")
+  SECRET_KEY=${SECRET_KEY:-$(python -c "import secrets; print(secrets.token_urlsafe(64))")}
   export SECRET_KEY
   python src/manage.py migrate --noinput
   python src/manage.py seed

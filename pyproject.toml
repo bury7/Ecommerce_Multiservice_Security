@@ -26,7 +26,7 @@ filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["src/shop/migrations"]
+extend-exclude = ["src/shop/migrations", "evidence"]
 src = ["src"]
 
 [tool.ruff.lint]
@@ -47,4 +47,4 @@ dev = [
 ]
 
 [tool.ty.src]
-exclude = ["tools"]  # runs in Blender's Python, not in the project's
+exclude = ["evidence"]  # pentest PoC snippets, run in the Django shell, not the app

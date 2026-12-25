@@ -18,5 +18,5 @@ urlpatterns = [
     path("accounts/login/", LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
     path("accounts/register/", accounts.register, name="register"),
-    path("healthz", health.healthz, name="healthz"),
+    path("health", health.health, name="health"),
 ]
