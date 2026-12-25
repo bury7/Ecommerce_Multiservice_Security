@@ -14,7 +14,7 @@
 [Quick start](#quick-start) ·
 [Vulnerabilities](#the-eleven-vulnerabilities) ·
 [Before and after](#before-and-after) ·
-[Deploy](DEPLOY.md) ·
+[Deployment](#deployment) ·
 [Evidence](evidence/README.md)
 
 <img src="docs/images/home.png" width="860" alt="Keyhole home page with search, categories and products">
@@ -365,11 +365,26 @@ Raw reports and all screenshots are listed in [`evidence/README.md`](evidence/RE
 ## Deployment
 
 The [live demo](https://ecommercemultiservicesecurity.up.railway.app) runs on Railway, which
-builds the [`Dockerfile`](Dockerfile) from `main` after every push, ends TLS at its edge and
-checks `/health` on every deploy. The SQLite database lives on a volume at `/data`. Secrets are set as variables on Railway and are not in this repository.
+builds the [`Dockerfile`](Dockerfile) from `main` after every push and provides HTTPS. To
+deploy your own copy:
 
-[`DEPLOY.md`](DEPLOY.md) has the full guide: variables, volume, domain, checks and
-troubleshooting.
+1. Create a Railway project from this repository, branch `main`.
+2. Set the health check path to `/health`.
+3. Attach a volume at `/data`. The SQLite database lives there; without a volume every deploy
+   erases it. Keep the service at one replica.
+4. Set the variables:
+
+   | Variable | Value |
+   |---|---|
+   | `SECRET_KEY` | output of `openssl rand -hex 40` |
+   | `DEMO_CUSTOMER_PASSWORD` | output of `openssl rand -base64 18` |
+   | `DEMO_ADMIN_PASSWORD` | the same command, run again |
+   | `NOVAPAY_PRIVATE_KEY` | the whole test key, with its BEGIN and END lines |
+
+5. Generate a domain, then redeploy: the app reads its own address when it starts.
+
+Never use a password that is written in this repository. Only the generated
+`*.up.railway.app` domain works without a change in [`settings.py`](src/config/settings.py).
 
 ## Development
 
