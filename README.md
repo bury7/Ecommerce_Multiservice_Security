@@ -148,13 +148,12 @@ the same payload is escaped and shows as literal text in the DOM.
 </tr>
 </table>
 
-### A05 / A03 — CSP `unsafe-inline` & server banner
-The vulnerable CSP allows `script-src 'unsafe-inline'` (why the XSS runs) and the
-`Server` header reveals the vulnerable gunicorn (A03). On `main` the CSP drops
-`unsafe-inline` and the banner is gone.
+### A05 — CSP `unsafe-inline`
+The vulnerable CSP allows `script-src 'unsafe-inline'`, which is why the XSS runs. On
+`main` the CSP allows only the shop's own files.
 
 <table>
-<tr><th>Vulnerable — unsafe-inline + gunicorn banner</th><th>Fixed — strict CSP, no banner</th></tr>
+<tr><th>Vulnerable — unsafe-inline</th><th>Fixed — strict CSP</th></tr>
 <tr>
 <td valign="top"><img src="evidence/vuln/images/33-csp-unsafe-inline.png" width="430"></td>
 <td valign="top"><img src="evidence/fix/images/33-csp-unsafe-inline.png" width="430"></td>
@@ -169,16 +168,16 @@ Any error returns a full Django traceback with source, paths and settings. On
 <tr><th>Vulnerable — full traceback</th><th>Fixed — generic error</th></tr>
 <tr>
 <td valign="top"><img src="evidence/vuln/images/32-debug-traceback.png" width="430"></td>
-<td valign="top"><img src="evidence/fix/images/32-debug-traceback.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/45-debug-generic-error.png" width="430"></td>
 </tr>
 </table>
 
 ### A04 — Password hashing
 The SQLi-dumped hashes are Django salted MD5 — John cracks them instantly. On
-`main` the same accounts are PBKDF2, which John does not crack.
+`main` the same accounts use PBKDF2 with 1,500,000 rounds, so every guess is slow.
 
 <table>
-<tr><th>Vulnerable — MD5 cracked</th><th>Fixed — PBKDF2, not cracked</th></tr>
+<tr><th>Vulnerable — MD5 cracked</th><th>Fixed — stored as PBKDF2</th></tr>
 <tr>
 <td valign="top"><img src="evidence/vuln/images/41-a04-john-crack.png" width="430"></td>
 <td valign="top"><img src="evidence/fix/images/41-a04-john-crack.png" width="430"></td>
@@ -219,7 +218,7 @@ address and holds.
 <tr><th>Vulnerable — XFF resets the counter</th><th>Fixed — lockout holds</th></tr>
 <tr>
 <td valign="top"><img src="evidence/vuln/images/39-a07-xff-bypass.png" width="430"></td>
-<td valign="top"><img src="evidence/fix/images/39-a07-xff-bypass.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/46-a07-xff-lockout.png" width="430"></td>
 </tr>
 </table>
 
