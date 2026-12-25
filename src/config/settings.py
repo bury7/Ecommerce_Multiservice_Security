@@ -19,13 +19,12 @@ if os.environ.get("RAILWAY_ENVIRONMENT"):
     domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")  # set once a domain exists
     SITE_URL = f"https://{domain}" if domain else "https://localhost"
     ALLOWED_HOSTS = [".railway.app"]  # the generated *.up.railway.app host and healthcheck
-    CSRF_TRUSTED_ORIGINS = ["https://*.railway.app"]
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 else:
     HTTPS = os.environ.get("HTTPS") == "1"
     SITE_URL = f"{'https' if HTTPS else 'http'}://127.0.0.1:8001"
     ALLOWED_HOSTS = ["127.0.0.1"]
-    CSRF_TRUSTED_ORIGINS = [SITE_URL]
+CSRF_TRUSTED_ORIGINS = [SITE_URL]
 SESSION_COOKIE_NAME = "lab_sessionid"
 CSRF_COOKIE_NAME = "lab_csrftoken"
 

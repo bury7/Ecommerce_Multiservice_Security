@@ -15,9 +15,9 @@ from shop.throttle import LOGINS_PER_ADDRESS
 pytestmark = pytest.mark.django_db
 
 
-def start_app(**env):
-    return subprocess.run(
-        [sys.executable, "src/manage.py", "check"],
+def start_app(command="check", **env):
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "src/manage.py", command],
         env={"PATH": os.environ["PATH"], **env},
         capture_output=True,
         text=True,
@@ -166,6 +166,16 @@ def test_hardened_build_runs_on_railway():
         SECRET_KEY="x" * 60,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_other_railway_sites_are_not_trusted():
+    result = start_app(
+        "diffsettings",
+        RAILWAY_ENVIRONMENT="production",
+        RAILWAY_PUBLIC_DOMAIN="keyhole.up.railway.app",
+        SECRET_KEY="x" * 60,
+    )
+    assert "CSRF_TRUSTED_ORIGINS = ['https://keyhole.up.railway.app']" in result.stdout
 
 
 def test_forwarded_ip_is_ignored(rf):
