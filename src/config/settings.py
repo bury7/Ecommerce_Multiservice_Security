@@ -123,7 +123,6 @@ SECURE_CSP = {
     "frame-ancestors": [CSP.NONE],
     # The pay button posts to us and is then redirected to NovaPay.
     "form-action": [CSP.SELF, "https://qecom.novapay.ua"],
-    "script-src": [CSP.SELF, "'unsafe-inline'"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.
