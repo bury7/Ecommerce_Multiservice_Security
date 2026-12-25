@@ -138,8 +138,8 @@ def test_tidy_deletes_expired_sessions(db):
     assert not Session.objects.exists()
 
 
-def test_healthz(client):
-    assert client.get("/healthz").status_code == 200
+def test_health(client):
+    assert client.get("/health").status_code == 200
 
 
 def test_security_headers(client):

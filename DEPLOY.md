@@ -3,14 +3,18 @@
 Deploy only the hardened **`main`** branch. `main-vuln` is deliberately vulnerable; its
 entrypoint and settings both stop as soon as they detect Railway.
 
-Railway builds the `Dockerfile` (see `railway.json`), terminates TLS at its edge and
-sends plain HTTP to the container on `$PORT`. The app recognises Railway by the
-`RAILWAY_ENVIRONMENT` variable, which Railway sets itself.
+Railway builds the `Dockerfile`, terminates TLS at its edge and sends plain HTTP to the
+container on `$PORT`. The app recognises Railway by the `RAILWAY_ENVIRONMENT` variable,
+which Railway sets itself.
 
 ## 1. Create the service
 
 1. [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub repo**.
-2. Pick this repository and check that the branch is **`main`**.
+2. Pick this repository and check that the branch is **`main`**. If the branches do not
+   load, [install the Railway app](https://github.com/apps/railway-app/installations/new)
+   on the GitHub account that owns the repository.
+3. Service → **Settings → Deploy → Healthcheck**: set the path to `/health`. Railway no
+   longer reads `railway.json` for new services.
 
 The first build starts right away. It works without any variables, but the demo accounts
 stay switched off and checkout cannot reach NovaPay until step 2.
@@ -58,7 +62,7 @@ Only the generated `*.up.railway.app` domain works. A custom domain also needs a
 
 ## 5. Check it
 
-- `https://<domain>/healthz` answers `ok`.
+- `https://<domain>/health` answers `ok`.
 - `customer` and `shopadmin` can log in, and the README's local passwords do not work.
 - A checkout opens NovaPay. Pay with the test card shown in the cart, then check that the
   order says **Paid**.

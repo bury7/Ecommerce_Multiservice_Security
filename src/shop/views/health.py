@@ -3,5 +3,5 @@ from django.views.decorators.http import require_safe
 
 
 @require_safe
-def healthz(request: HttpRequest) -> HttpResponse:
+def health(request: HttpRequest) -> HttpResponse:
     return HttpResponse("ok", content_type="text/plain")
