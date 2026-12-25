@@ -1,0 +1,10 @@
+Starting Nmap 7.993 ( https://nmap.org ) at 2026-12-25 01:42 +0200
+Nmap scan report for localhost (127.0.0.1)
+Host is up (0.000025s latency).
+
+PORT     STATE SERVICE
+8000/tcp open  http-alt
+| http-methods: 
+|_  Supported Methods: GET
+
+Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds
