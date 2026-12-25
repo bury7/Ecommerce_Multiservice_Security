@@ -5,25 +5,19 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
+if "RAILWAY_ENVIRONMENT" in os.environ:
+    raise ImproperlyConfigured("RAILWAY_ENVIRONMENT is set. This lab runs locally only.")
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-DEBUG = os.environ.get("DEBUG") == "1"
+DEBUG = True  # always on, for easier troubleshooting
 SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" if DEBUG else "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
 
-# On Railway the public domain and TLS are provided by the platform edge; locally
-# the lab stays on 127.0.0.1 and HTTPS is the self-signed server in entrypoint.sh.
-if os.environ.get("RAILWAY_ENVIRONMENT"):
-    HTTPS = True
-    domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")  # set once a domain exists
-    SITE_URL = f"https://{domain}" if domain else "https://localhost"
-    ALLOWED_HOSTS = [".railway.app"]  # the generated *.up.railway.app host and healthcheck
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-else:
-    HTTPS = os.environ.get("HTTPS") == "1"
-    SITE_URL = f"{'https' if HTTPS else 'http'}://127.0.0.1:8001"
-    ALLOWED_HOSTS = ["127.0.0.1"]
+SITE_URL = "http://127.0.0.1:8001"
+HTTPS = False
+ALLOWED_HOSTS = ["127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = [SITE_URL]
 SESSION_COOKIE_NAME = "lab_sessionid"
 CSRF_COOKIE_NAME = "lab_csrftoken"
@@ -43,7 +37,6 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    "config.security_headers.SecurityHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -97,6 +90,10 @@ AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",
     "django.contrib.auth.backends.ModelBackend",
 ]
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.MD5PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {
@@ -120,7 +117,6 @@ AXES_LOCKOUT_TEMPLATE = "registration/locked.html"
 
 SESSION_COOKIE_AGE = 24 * 60 * 60
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = HTTPS
-SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Strict"
 CSRF_COOKIE_HTTPONLY = True
 SECURE_HSTS_SECONDS = 365 * 24 * 60 * 60 if HTTPS else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = HTTPS
@@ -131,6 +127,7 @@ SECURE_CSP = {
     "frame-ancestors": [CSP.NONE],
     # The pay button posts to us and is then redirected to NovaPay.
     "form-action": [CSP.SELF, "https://qecom.novapay.ua"],
+    "script-src": [CSP.SELF, "'unsafe-inline'"],
 }
 SILENCED_SYSTEM_CHECKS = [
     "security.W008",  # Railway's edge already redirects HTTP to HTTPS.
