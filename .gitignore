@@ -231,3 +231,5 @@ staticfiles/
 .superpowers/
 
 lab.sqlite3*
+*.key
+*.cer
