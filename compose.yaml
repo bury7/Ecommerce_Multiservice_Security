@@ -4,7 +4,7 @@ services:
     build: .
     ports: ["127.0.0.1:8001:8001"]
     environment:
-      RAILWAY_ENVIRONMENT:
+      HTTPS: "1"
       NOVAPAY_PRIVATE_KEY: ${NOVAPAY_PRIVATE_KEY:-}
       DEMO_CUSTOMER_PASSWORD: local-customer-1
       DEMO_ADMIN_PASSWORD: local-admin-1
