@@ -90,4 +90,4 @@ def order_cancel(request: HttpRequest, order_id: int) -> HttpResponse:
 
 
 def _own_order(request: HttpRequest, order_id: int) -> Order:
-    return get_object_or_404(Order, pk=order_id)
+    return get_object_or_404(Order, pk=order_id, user=request.user)
