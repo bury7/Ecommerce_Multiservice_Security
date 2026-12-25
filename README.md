@@ -63,65 +63,135 @@ Found and exploited on `main-vuln`, fixed on `main`:
 > A08 (Software & Data Integrity) is not planted — it doesn't apply to this
 > self-contained, dependency-pinned build.
 
-## Proof of exploitation
+## Proof — before (`main-vuln`) → after (`main`)
 
-Full evidence (automated scans + manual PoCs) is in [`evidence/vuln/`](evidence/vuln).
-Highlights:
+Each flaw is exploited on the vulnerable branch (left) and shown closed on the
+hardened branch (right). Full evidence — automated scans, manual PoCs and recon —
+is in [`evidence/vuln/`](evidence/vuln) and [`evidence/fix/`](evidence/fix).
 
-### A05 — SQL injection → full database read
-`GET /?q=` builds raw SQL by string formatting. A balanced-paren payload errors,
-a `UNION` dumps every password hash, and `sqlmap` confirms it independently.
+### A05 — SQL injection in product search
+`GET /?q=` builds raw SQL by string formatting, so a `UNION` payload dumps every
+password hash. On `main` the search uses the ORM and `sqlmap` reports the `q`
+parameter is not injectable.
 
-![SQLi 500 error](evidence/vuln/images/28-sqli-burp-error.png)
-![UNION dumps password hashes](evidence/vuln/images/29-sqli-burp-union-dump.png)
+<table>
+<tr><th>Vulnerable — UNION dumps password hashes</th><th>Fixed — sqlmap: not injectable</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/29-sqli-burp-union-dump.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/30-sqli-sqlmap-dump.png" width="430"></td>
+</tr>
+</table>
 
 ### A05 — Stored XSS in reviews
-A review body renders as raw HTML, so `<script>` runs for every visitor.
+A review body renders as raw HTML, so `<script>` runs for every visitor. On `main`
+the same payload is escaped and shows as literal text in the DOM.
 
-![Stored XSS alert](evidence/vuln/images/31-xss-stored-alert.png)
+<table>
+<tr><th>Vulnerable — script executes</th><th>Fixed — payload escaped in DOM</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/31-xss-stored-alert.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/31-xss-escaped-dom.png" width="430"></td>
+</tr>
+</table>
 
-### A05 / A03 — Weak CSP & leaked server banner
-The CSP allows `script-src 'unsafe-inline'` (why the XSS runs), and the `Server`
-header reveals the vulnerable gunicorn (A03).
+### A05 / A03 — CSP `unsafe-inline` & server banner
+The vulnerable CSP allows `script-src 'unsafe-inline'` (why the XSS runs) and the
+`Server` header reveals the vulnerable gunicorn (A03). On `main` the CSP drops
+`unsafe-inline` and the banner is gone.
 
-![CSP unsafe-inline and Server header](evidence/vuln/images/33-csp-unsafe-inline.png)
+<table>
+<tr><th>Vulnerable — unsafe-inline + gunicorn banner</th><th>Fixed — strict CSP, no banner</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/33-csp-unsafe-inline.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/33-csp-unsafe-inline.png" width="430"></td>
+</tr>
+</table>
 
 ### A02 — DEBUG exposes internals
-Any error returns a full Django traceback with source, paths and settings.
+Any error returns a full Django traceback with source, paths and settings. On
+`main`, `DEBUG=False` returns a generic error page.
 
-![Django debug traceback](evidence/vuln/images/32-debug-traceback.png)
+<table>
+<tr><th>Vulnerable — full traceback</th><th>Fixed — generic error</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/32-debug-traceback.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/32-debug-traceback.png" width="430"></td>
+</tr>
+</table>
 
-### A04 — MD5 hashes cracked
-The SQLi-dumped hashes are Django salted MD5. John cracks both instantly.
+### A04 — Password hashing
+The SQLi-dumped hashes are Django salted MD5 — John cracks them instantly. On
+`main` the same accounts are PBKDF2, which John does not crack.
 
-![John cracks the MD5 hashes](evidence/vuln/images/41-a04-john-crack.png)
+<table>
+<tr><th>Vulnerable — MD5 cracked</th><th>Fixed — PBKDF2, not cracked</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/41-a04-john-crack.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/41-a04-john-crack.png" width="430"></td>
+</tr>
+</table>
 
 ### A01 — IDOR on orders
-Logged in as `shopadmin`, opening `/orders/1/` shows another customer's order.
+A second customer account requests another customer's `/orders/<id>/` and sees it —
+order pages never check ownership. On `main` the same request returns 404.
 
-![IDOR: shopadmin views customer order](evidence/vuln/images/35-idor-order.png)
+<table>
+<tr><th>Vulnerable — other customer's order shown</th><th>Fixed — 404</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/35-idor-order.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/35-idor-order.png" width="430"></td>
+</tr>
+</table>
 
 ### A06 — Cart price tampering
-Injecting `price=1.00` into the add-to-cart request sets the price the shop charges.
+Injecting `price=1.00` into the add-to-cart request sets the price the shop
+charges. On `main` the server ignores the client price and uses the catalogue
+price.
 
-![Cart price tampered to 1.00](evidence/vuln/images/37-cart-price-tamper.png)
+<table>
+<tr><th>Vulnerable — price tampered to 1.00</th><th>Fixed — catalogue price enforced</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/37-cart-price-tamper.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/37-cart-price-tamper.png" width="430"></td>
+</tr>
+</table>
 
 ### A07 — Brute-force lockout bypass
-After the lockout, spoofing `X-Forwarded-For` resets the per-IP counter —
-Intruder runs 50 attempts with no lockout.
+After the lockout, spoofing `X-Forwarded-For` resets the per-IP counter, so
+Intruder runs unlimited attempts. On `main` the lockout uses the real client
+address and holds.
 
-![Lockout](evidence/vuln/images/38-a07-lockout.png)
-![X-Forwarded-For bypass](evidence/vuln/images/39-a07-xff-bypass.png)
+<table>
+<tr><th>Vulnerable — XFF resets the counter</th><th>Fixed — lockout holds</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/39-a07-xff-bypass.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/39-a07-xff-bypass.png" width="430"></td>
+</tr>
+</table>
 
-### A09 — No security logging
-116 login attempts reached the app; zero were recorded.
+### A09 — Security logging
+On the vulnerable build, login attempts reach the app but nothing is recorded.
+On `main` every auth event is logged.
 
-![No auth logs](evidence/vuln/images/42-a09-no-logs.png)
+<table>
+<tr><th>Vulnerable — no auth logs</th><th>Fixed — auth events logged</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/42-a09-no-logs.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/42-a09-no-logs.png" width="430"></td>
+</tr>
+</table>
 
-### A10 — Stock leak on failed payment
-A payment-provider failure during checkout never returns the reserved stock.
+### A10 — Stock on failed payment
+A payment-provider failure during checkout never returns the reserved stock. On
+`main` the stock is released when the payment fails.
 
-![Stock leaked](evidence/vuln/images/43-a10-stock-leak.png)
+<table>
+<tr><th>Vulnerable — stock leaked</th><th>Fixed — stock released</th></tr>
+<tr>
+<td valign="top"><img src="evidence/vuln/images/43-a10-stock-leak.png" width="430"></td>
+<td valign="top"><img src="evidence/fix/images/43-a10-stock-leak.png" width="430"></td>
+</tr>
+</table>
 
 ## Extra hardening on `main` (beyond the fixes)
 

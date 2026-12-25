@@ -1,0 +1,9 @@
+[waf-detect:apachegeneric] [http] [info] https://127.0.0.1:8000
+[tls-version] [ssl] [info] 127.0.0.1:8000 ["tls12"]
+[tls-version] [ssl] [info] 127.0.0.1:8000 ["tls13"]
+[form-detection] [http] [info] https://127.0.0.1:8000
+[fingerprinthub-web-fingerprints:django] [http] [info] https://127.0.0.1:8000
+[tech-detect:django] [http] [info] https://127.0.0.1:8000
+[gunicorn-detect] [http] [info] https://127.0.0.1:8000 ["gunicorn"]
+[options-method] [http] [info] https://127.0.0.1:8000 ["GET, HEAD"]
+[self-signed-ssl] [ssl] [low] 127.0.0.1:8000

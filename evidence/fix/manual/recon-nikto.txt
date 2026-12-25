@@ -1,0 +1,21 @@
+- Nikto v2.6.1
+---------------------------------------------------------------------------
++ Target IP:          127.0.0.1
++ Target Hostname:    127.0.0.1
++ Target Port:        8000
+---------------------------------------------------------------------------
++ SSL Info:           Subject:  /CN=127.0.0.1
+                      CN:       127.0.0.1
+                      Ciphers:  TLS_AES_256_GCM_SHA384
+                      Issuer:   /CN=127.0.0.1
++ Platform:           Unknown
++ Start Time:         2026-12-25 01:43:02 (GMT2)
+---------------------------------------------------------------------------
++ Server: gunicorn
++ No CGI Directories found (use '-C all' to force check all possible dirs). CGI tests skipped.
++ [999990] OPTIONS: Allowed HTTP Methods: GET, HEAD .
++ [001596] /cart/: This might be interesting.
++ 8189 requests: 0 errors and 2 items reported on the remote host
++ End Time:           2026-12-25 01:43:15 (GMT2) (13 seconds)
+---------------------------------------------------------------------------
++ 1 host(s) tested
