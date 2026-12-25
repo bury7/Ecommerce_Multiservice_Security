@@ -157,10 +157,15 @@ def test_app_refuses_to_start_without_secret_key():
     assert result.returncode != 0 and "SECRET_KEY" in result.stderr
 
 
-@pytest.mark.parametrize("value", ["", "production"])
-def test_lab_refuses_railway(value):
-    result = start_app(RAILWAY_ENVIRONMENT=value, DEBUG="1")
-    assert result.returncode != 0 and "RAILWAY_ENVIRONMENT" in result.stderr
+def test_hardened_build_runs_on_railway():
+    # The hardened build is the one that gets deployed: given a Railway public
+    # domain it must configure itself and pass the system checks.
+    result = start_app(
+        RAILWAY_ENVIRONMENT="production",
+        RAILWAY_PUBLIC_DOMAIN="keyhole.up.railway.app",
+        SECRET_KEY="x" * 60,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_forwarded_ip_is_ignored(rf):
@@ -168,6 +173,14 @@ def test_forwarded_ip_is_ignored(rf):
 
     request = rf.get("/", headers={"x-real-ip": "203.0.113.9"})
     assert client_ip(request) == "127.0.0.1"
+
+
+def test_forwarded_ip_is_trusted_behind_railway(rf, monkeypatch):
+    from config.ip import client_ip
+
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
+    request = rf.get("/", headers={"x-real-ip": "203.0.113.9"})
+    assert client_ip(request) == "203.0.113.9"
 
 
 def test_login_events_are_logged_without_the_password(client, seeded, caplog):

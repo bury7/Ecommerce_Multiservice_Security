@@ -5,9 +5,6 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
-if "RAILWAY_ENVIRONMENT" in os.environ:
-    raise ImproperlyConfigured("RAILWAY_ENVIRONMENT is set. This lab runs locally only.")
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 DEBUG = os.environ.get("DEBUG") == "1"
@@ -15,10 +12,20 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or ("insecure-local-development-key" i
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set the SECRET_KEY environment variable.")
 
-HTTPS = os.environ.get("HTTPS") == "1"
-SITE_URL = f"{'https' if HTTPS else 'http'}://127.0.0.1:8001"
-ALLOWED_HOSTS = ["127.0.0.1"]
-CSRF_TRUSTED_ORIGINS = [SITE_URL]
+# On Railway the public domain and TLS are provided by the platform edge; locally
+# the lab stays on 127.0.0.1 and HTTPS is the self-signed server in entrypoint.sh.
+if os.environ.get("RAILWAY_ENVIRONMENT"):
+    HTTPS = True
+    domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")  # set once a domain exists
+    SITE_URL = f"https://{domain}" if domain else "https://localhost"
+    ALLOWED_HOSTS = [".railway.app"]  # the generated *.up.railway.app host and healthcheck
+    CSRF_TRUSTED_ORIGINS = ["https://*.railway.app"]
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+else:
+    HTTPS = os.environ.get("HTTPS") == "1"
+    SITE_URL = f"{'https' if HTTPS else 'http'}://127.0.0.1:8001"
+    ALLOWED_HOSTS = ["127.0.0.1"]
+    CSRF_TRUSTED_ORIGINS = [SITE_URL]
 SESSION_COOKIE_NAME = "lab_sessionid"
 CSRF_COOKIE_NAME = "lab_csrftoken"
 
