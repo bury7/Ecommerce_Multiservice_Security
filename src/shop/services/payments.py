@@ -79,7 +79,7 @@ def _call(path: str, **data) -> dict:
     try:
         pem = settings.NOVAPAY_PRIVATE_KEY.encode()
         key = serialization.load_pem_private_key(pem, password=None)
-    except (ValueError, TypeError, UnsupportedAlgorithm):  # TypeError: the key has a password
+    except ValueError, TypeError, UnsupportedAlgorithm:  # TypeError: the key has a password
         key = None
     if not isinstance(key, rsa.RSAPrivateKey):
         raise PaymentError("NOVAPAY_PRIVATE_KEY is missing or not a valid RSA key")

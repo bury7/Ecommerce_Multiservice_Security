@@ -17,10 +17,11 @@ It ships as **two branches** (this document and the evidence are identical on bo
 Both builds pay through NovaPay's public **test** environment: a shared test
 merchant that takes only dummy cards, charges 1% of the total, and moves no real
 money. Its signing key is NovaPay's published test key, read from
-`NOVAPAY_PRIVATE_KEY` at run time and never committed. Both builds bind to
-`127.0.0.1` only and refuse to start when `RAILWAY_ENVIRONMENT` is set — the
-vulnerable branch may be published to GitHub and attacked locally, but
-**must never be deployed**.
+`NOVAPAY_PRIVATE_KEY` at run time and never committed.
+
+Only the **hardened** `main` build is meant to be hosted — see [Deploy](#deploy).
+The **vulnerable** `main-vuln` build is for local attack only: keep it bound to
+`127.0.0.1` and never deploy it to a public host.
 
 ## Run
 
@@ -41,6 +42,13 @@ attempt fails cleanly and the order is cancelled).
 
 Register another test customer from the login screen if needed. Stop with
 `docker compose --env-file /dev/null down`.
+
+## Deploy
+
+The hardened `main` build runs on Railway, or any Docker host that sets `$PORT`.
+Railway terminates TLS at its edge, so the container serves plain HTTP on `$PORT`
+while Django still sets `Secure` cookies and HSTS behind the proxy. The full
+step-by-step, with every environment variable, is in [`DEPLOY.md`](DEPLOY.md).
 
 ## The ten vulnerabilities
 
