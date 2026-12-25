@@ -14,7 +14,6 @@
 [Quick start](#quick-start) ·
 [Vulnerabilities](#the-eleven-vulnerabilities) ·
 [Before and after](#before-and-after) ·
-[Deployment](#deployment) ·
 [Evidence](evidence/README.md)
 
 <img src="docs/images/home.png" width="860" alt="Keyhole home page with search, categories and products">
@@ -35,8 +34,9 @@ The repository keeps both sides of that exercise as two branches:
 | [`main`](https://github.com/bury7/Ecommerce_Multiservice_Security/tree/main) | The hardened shop. This is the version that is deployed. | [Railway](https://ecommercemultiservicesecurity.up.railway.app), or `https://127.0.0.1:8001` |
 | [`main-vuln`](https://github.com/bury7/Ecommerce_Multiservice_Security/tree/main-vuln) | The same shop with the eleven flaws in it. | `http://127.0.0.1:8001` only |
 
-**[See every fix in one diff](https://github.com/bury7/Ecommerce_Multiservice_Security/compare/main-vuln...main).** Everything else, including
-this README and the evidence, is the same on both branches.
+**[See the fixes](https://github.com/bury7/Ecommerce_Multiservice_Security/compare/main-vuln...main)**:
+one commit per vulnerability, then the extra hardening. Everything else, including this README
+and the evidence, is the same on both branches.
 
 > [!WARNING]
 > `main-vuln` is exploitable on purpose. Run it only on your own machine and never put it
@@ -69,6 +69,24 @@ The live site is for looking around. To practise attacks, run `main-vuln` locall
 <td valign="top"><img src="docs/images/admin.png" width="430" alt="Admin dashboard with revenue, unpaid orders and low stock"></td>
 </tr>
 </table>
+
+<details>
+<summary><b>Paying with NovaPay, step by step</b></summary>
+
+<table>
+<tr><th>1. Cart and test card</th><th>2. NovaPay page</th></tr>
+<tr>
+<td valign="top"><img src="docs/images/cart.png" width="430" alt="Cart with the Pay button and the test card"></td>
+<td valign="top"><img src="docs/images/novapay.png" width="300" alt="NovaPay payment page asking for 14.90 UAH"></td>
+</tr>
+<tr><th>3. Receipt</th><th>4. Paid order</th></tr>
+<tr>
+<td valign="top"><img src="docs/images/receipt.png" width="300" alt="NovaPay receipt: payment was successful"></td>
+<td valign="top"><img src="docs/images/order.png" width="430" alt="Order 2 marked as Paid"></td>
+</tr>
+</table>
+
+</details>
 
 | | Customer | Shop admin |
 |---|:---:|:---:|
@@ -111,53 +129,6 @@ HTTP: <http://127.0.0.1:8001>.
 ```sh
 git switch main-vuln
 ```
-
-## How payment works
-
-```mermaid
-sequenceDiagram
-    actor C as Customer
-    participant S as Keyhole
-    participant N as NovaPay (test)
-    C->>S: Pay
-    S->>S: Create the order at catalogue prices, reserve stock
-    S->>N: Open a payment (signed with RSA-SHA256)
-    N-->>S: Address of the payment page
-    S-->>C: Redirect to NovaPay
-    C->>N: Enter the card
-    N-->>C: Return to the shop
-    S->>N: What is the status of this payment?
-    N-->>S: Paid, with session, amount and order number
-    S-->>C: Order is Paid
-```
-
-- Card details are typed on NovaPay's page and never reach the shop.
-- The shop does not trust the browser's return. It asks NovaPay, and the order becomes
-  **Paid** only if the session, the amount and the order number all match.
-- If the payment page cannot be opened, or nobody pays within 15 minutes, the order is
-  cancelled and its stock goes back on sale.
-- The test merchant charges 1% of the total.
-
-The code is in [`payments.py`](src/shop/services/payments.py) and
-[`orders.py`](src/shop/services/orders.py).
-
-<details>
-<summary><b>Screenshots of the whole flow</b></summary>
-
-<table>
-<tr><th>1. Cart and test card</th><th>2. NovaPay page</th></tr>
-<tr>
-<td valign="top"><img src="docs/images/cart.png" width="430" alt="Cart with the Pay button and the test card"></td>
-<td valign="top"><img src="docs/images/novapay.png" width="300" alt="NovaPay payment page asking for 14.90 UAH"></td>
-</tr>
-<tr><th>3. Receipt</th><th>4. Paid order</th></tr>
-<tr>
-<td valign="top"><img src="docs/images/receipt.png" width="300" alt="NovaPay receipt: payment was successful"></td>
-<td valign="top"><img src="docs/images/order.png" width="430" alt="Order 2 marked as Paid"></td>
-</tr>
-</table>
-
-</details>
 
 ## The eleven vulnerabilities
 
@@ -361,30 +332,6 @@ ignores that header, so the answer was just the public home page.<br>
 `python:3.14-slim`; Dependabot checks for a newer base image every month.
 
 Raw reports and all screenshots are listed in [`evidence/README.md`](evidence/README.md).
-
-## Deployment
-
-The [live demo](https://ecommercemultiservicesecurity.up.railway.app) runs on Railway, which
-builds the [`Dockerfile`](Dockerfile) from `main` after every push and provides HTTPS. To
-deploy your own copy:
-
-1. Create a Railway project from this repository, branch `main`.
-2. Set the health check path to `/health`.
-3. Attach a volume at `/data`. The SQLite database lives there; without a volume every deploy
-   erases it. Keep the service at one replica.
-4. Set the variables:
-
-   | Variable | Value |
-   |---|---|
-   | `SECRET_KEY` | output of `openssl rand -hex 40` |
-   | `DEMO_CUSTOMER_PASSWORD` | output of `openssl rand -base64 18` |
-   | `DEMO_ADMIN_PASSWORD` | the same command, run again |
-   | `NOVAPAY_PRIVATE_KEY` | the whole test key, with its BEGIN and END lines |
-
-5. Generate a domain, then redeploy: the app reads its own address when it starts.
-
-Never use a password that is written in this repository. Only the generated
-`*.up.railway.app` domain works without a change in [`settings.py`](src/config/settings.py).
 
 ## Development
 
