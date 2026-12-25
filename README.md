@@ -1,16 +1,62 @@
 # Keyhole — e-commerce security lab (OWASP Top 10:2025)
 
+[![CI](https://github.com/bury7/Ecommerce_Multiservice_Security/actions/workflows/ci.yml/badge.svg)](https://github.com/bury7/Ecommerce_Multiservice_Security/actions/workflows/ci.yml)
+
+![Keyhole home page](docs/images/home.png)
+
 **Keyhole** is a small online shop — catalogue, cart, reviews, orders and a
 NovaPay test checkout — with two authenticated roles (customer, shop admin).
 This repository is a complete security exercise: build the app, plant the OWASP
 Top 10:2025 vulnerabilities, penetration-test them, fix them, and re-test.
 
-It ships as **two branches** (this document and the evidence are identical on both):
+It ships as **two branches**. `main` is `main-vuln` plus the fixes:
 
 | Branch | Build | URL |
 |---|---|---|
 | [`main-vuln`](../../tree/main-vuln) | vulnerable lab — all flaws planted & exploited | `http://127.0.0.1:8001` |
 | [`main`](../../tree/main) | hardened — every flaw fixed | `https://127.0.0.1:8001` |
+
+## The shop
+
+- Catalogue with search and category filters, cart, orders, and one review per customer
+- Two roles: a customer, and a shop admin with a separate dashboard
+- Light and dark theme
+- Django 6.1 on Python 3.14, SQLite, gunicorn, one Docker image
+
+<table>
+<tr><th>Product page</th><th>Admin dashboard</th></tr>
+<tr>
+<td valign="top"><img src="docs/images/product.png" width="430" alt="Product page with price, stock and Add to cart"></td>
+<td valign="top"><img src="docs/images/admin.png" width="430" alt="Admin dashboard with revenue, unpaid orders and low stock"></td>
+</tr>
+</table>
+
+### Paying with NovaPay
+
+<table>
+<tr><th>1. Cart and test card</th><th>2. NovaPay page</th></tr>
+<tr>
+<td valign="top"><img src="docs/images/cart.png" width="430" alt="Cart with the Pay button and the test card"></td>
+<td valign="top"><img src="docs/images/novapay.png" width="300" alt="NovaPay payment page asking for 14.90 UAH"></td>
+</tr>
+<tr><th>3. Receipt</th><th>4. Paid order</th></tr>
+<tr>
+<td valign="top"><img src="docs/images/receipt.png" width="300" alt="NovaPay receipt: payment was successful"></td>
+<td valign="top"><img src="docs/images/order.png" width="430" alt="Order 2 marked as Paid"></td>
+</tr>
+</table>
+
+How the integration works ([`payments.py`](src/shop/services/payments.py),
+[`orders.py`](src/shop/services/orders.py)):
+
+1. Checkout creates the order at catalogue prices and reserves its stock.
+2. The server opens a NovaPay session and payment. Every request is signed with
+   RSA-SHA256. Card details are typed on NovaPay's page and never reach the shop.
+3. The shop asks NovaPay for the payment status instead of trusting the browser's
+   return. The order becomes **Paid** only if the session, the amount and the order
+   number all match.
+4. If the payment page cannot be opened, or nobody pays within 15 minutes, the order
+   is cancelled and the stock goes back.
 
 ## Safety — NovaPay test environment
 
@@ -50,7 +96,7 @@ Railway terminates TLS at its edge, so the container serves plain HTTP on `$PORT
 while Django still sets `Secure` cookies and HSTS behind the proxy. The full
 step-by-step, with every environment variable, is in [`DEPLOY.md`](DEPLOY.md).
 
-## The ten vulnerabilities
+## The eleven vulnerabilities
 
 Found and exploited on `main-vuln`, fixed on `main`:
 
@@ -223,6 +269,20 @@ A payment-provider failure during checkout never returns the reserved stock. On
 - **Automated:** OWASP ZAP (baseline + full), Nuclei, Bandit, Semgrep, pip-audit, Trivy.
 - **Manual:** Burp Suite (Repeater, Intruder, Proxy), `sqlmap`, John the Ripper.
 
+| Scanner | `main-vuln` | `main` |
+|---|---|---|
+| OWASP ZAP full scan | 1 High (SQL injection), 7 Medium | 0 High, 1 Medium (false positive¹) |
+| Bandit | 1 Medium (SQL built from strings) | 0 |
+| Semgrep | 1 (2048-bit RSA key) | 0 |
+| pip-audit | 4 advisories in gunicorn 21.2.0 | 0 |
+| Trivy, Python packages | 2 High in gunicorn | 0 |
+| Trivy, Debian base image | 53 High | 53 High, no fixed version released² |
+
+¹ "Bypassing 403": ZAP requested `/` with an `X-Original-URL` header and got 200. The app
+ignores that header, so the answer was just the public home page.<br>
+² As of the scan on 25 December 2026. They are in the system packages of
+`python:3.14-slim`; Dependabot checks for a newer base image every month.
+
 ## Roles
 
 | | Customer | Shop admin |
@@ -240,3 +300,8 @@ uv run --no-env-file ruff check .
 uv run --no-env-file ruff format --check .
 uv run --no-env-file ty check
 ```
+
+The test suite covers roles and login limits, the admin, the catalogue and cart, the
+whole payment flow against a fake NovaPay, and the Railway configuration. CI runs these
+checks on every push to `main`, together with Bandit, pip-audit and Semgrep, and starts
+the Docker image in both its local and its Railway mode.

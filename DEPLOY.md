@@ -1,92 +1,75 @@
-# Deploying the hardened build to Railway
+# Deploying to Railway
 
-Only the **hardened `main`** branch is meant to be hosted. Never deploy
-`main-vuln` to a public host — it is deliberately vulnerable.
+Deploy only the hardened **`main`** branch. `main-vuln` is deliberately vulnerable; its
+entrypoint and settings both stop as soon as they detect Railway.
 
-Railway builds the image from the `Dockerfile` (pinned in `railway.json`),
-terminates TLS at its edge, and runs the container over plain HTTP on `$PORT`.
-Django still issues `Secure` / `HttpOnly` / `SameSite=Strict` cookies and HSTS
-because it trusts the edge's `X-Forwarded-Proto` header. The app detects Railway
-through the `RAILWAY_ENVIRONMENT` variable (which Railway sets automatically).
+Railway builds the `Dockerfile` (see `railway.json`), terminates TLS at its edge and
+sends plain HTTP to the container on `$PORT`. The app recognises Railway by the
+`RAILWAY_ENVIRONMENT` variable, which Railway sets itself.
 
-## 1. Push `main` to GitHub
-
-The deploy pulls from GitHub, so the branch has to be there first:
-
-```sh
-git add -A
-git commit -m "Make the hardened build deployable on Railway"
-git push origin main
-```
-
-## 2. Create the Railway service
+## 1. Create the service
 
 1. [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub repo**.
-2. Pick `bury7/Ecommerce_Multiservice_Security`, branch **`main`**.
-3. Railway reads `railway.json` and builds the `Dockerfile` — no build config needed.
+2. Pick this repository and check that the branch is **`main`**.
 
-## 3. Set the environment variables
+The first build starts right away. It works without any variables, but the demo accounts
+stay switched off and checkout cannot reach NovaPay until step 2.
 
-Project → the service → **Variables** → add:
+## 2. Set the variables
+
+Service → **Variables**:
 
 | Variable | Value |
 |---|---|
-| `SECRET_KEY` | A long random string. Generate one: `python -c "import secrets; print(secrets.token_urlsafe(64))"` |
-| `NOVAPAY_PRIVATE_KEY` | The contents of `novapay_test_key.pem` (NovaPay's published **test** key). Paste the whole PEM; if the field is single-line, join it with `\n`. |
-| `DEMO_CUSTOMER_PASSWORD` | Password for the seeded `customer` account. Pick a real one, e.g. `Keyhole-shopper-2026`. |
-| `DEMO_ADMIN_PASSWORD` | Password for the seeded `shopadmin` account. Pick a real one, e.g. `Keyhole-admin-2026`. |
+| `SECRET_KEY` | Output of `openssl rand -hex 40` |
+| `DEMO_CUSTOMER_PASSWORD` | Output of `openssl rand -base64 18` |
+| `DEMO_ADMIN_PASSWORD` | Output of `openssl rand -base64 18`, run again |
+| `NOVAPAY_PRIVATE_KEY` | The whole `novapay_test_key.pem`, including the BEGIN and END lines |
 
-Do **not** set `RAILWAY_ENVIRONMENT`, `RAILWAY_PUBLIC_DOMAIN` or `PORT` — Railway
-injects those itself.
+Generate the passwords. Never use one that is written in this repository, such as the
+local ones in the README: the repository is public, and `shopadmin` can change prices.
 
-The app seeds two accounts on first boot, each switched on only once its password
-variable is set (no password → the account stays disabled):
+Do not set `PORT` or any `RAILWAY_*` variable.
 
-| Role | Username | Password | What it can do |
-|---|---|---|---|
-| Shopper | `customer` | `DEMO_CUSTOMER_PASSWORD` | Browse, add to cart, pay (NovaPay test), see own orders and reviews. |
-| Shop admin | `shopadmin` | `DEMO_ADMIN_PASSWORD` | Everything above, plus the `/admin` dashboard: products, orders, reviews. |
+| Username | Password | Can do |
+|---|---|---|
+| `customer` | `DEMO_CUSTOMER_PASSWORD` | buy, review, see own orders |
+| `shopadmin` | `DEMO_ADMIN_PASSWORD` | the same, plus `/admin/`: products, all orders, reviews |
 
-These are the only login accounts. Anyone else can self-register at `/accounts/register/`.
-To rotate a password, change the variable in Railway and redeploy.
+Anyone can register another customer at `/accounts/register/`. To change a demo password,
+change its variable and redeploy.
 
-## 4. Generate the public domain
+## 3. Add a volume
 
-Service → **Settings → Networking → Generate Domain**. This creates the
-`*.up.railway.app` URL and sets `RAILWAY_PUBLIC_DOMAIN`, triggering a redeploy so
-Django trusts the domain for CSRF.
+Attach a volume to the service with the mount path **`/data`**. The SQLite database lives
+there. Without a volume, every redeploy deletes the orders and registered accounts.
 
-## 5. (Optional) Persist the database
+Keep the service at **one replica**: SQLite and the login limits are not shared between
+containers.
 
-The app stores SQLite at `/data/lab.sqlite3`. Without a volume the data (orders,
-new accounts) resets on every redeploy, which is fine for a demo. To keep it:
-service → **Settings → Volumes → add a volume** mounted at `/data`.
+## 4. Generate the domain, then redeploy
 
-## 6. Verify
+1. Service → **Settings → Networking → Generate Domain**.
+2. **Redeploy** the service. The app reads its own address at start-up, and NovaPay sends
+   customers back to that address after they pay.
 
-- The deploy's **health check** (`/healthz`) must go green.
-- Open `https://<your-domain>` and sign in with the demo accounts from step 3.
-- A checkout should reach NovaPay's test screen (needs `NOVAPAY_PRIVATE_KEY`).
+Only the generated `*.up.railway.app` domain works. A custom domain also needs a change in
+`src/config/settings.py`.
 
-Put the live URL in the README's branch table when it is up.
+## 5. Check it
 
-## Repository description and topics (optional)
-
-Run these yourself if you want the GitHub metadata set:
-
-```sh
-gh repo edit bury7/Ecommerce_Multiservice_Security \
-  --description "Django e-commerce shop built as an OWASP Top 10:2025 security lab: planted vulnerabilities, penetration test, fixes and re-test, with full before/after evidence." \
-  --add-topic django --add-topic python --add-topic owasp --add-topic owasp-top-10 \
-  --add-topic web-security --add-topic penetration-testing --add-topic appsec \
-  --add-topic security-hardening --add-topic docker --add-topic e-commerce
-```
+- `https://<domain>/healthz` answers `ok`.
+- `customer` and `shopadmin` can log in, and the README's local passwords do not work.
+- A checkout opens NovaPay. Pay with the test card shown in the cart, then check that the
+  order says **Paid**.
 
 ## Troubleshooting
 
-| Symptom | Cause / fix |
+| Symptom | Cause and fix |
 |---|---|
-| `400 Bad Request` | The domain isn't generated yet (step 4), so the host isn't allowed. Generate it and redeploy. |
-| `403` / CSRF failure on login | `RAILWAY_PUBLIC_DOMAIN` not present yet — redeploy after generating the domain. |
-| Checkout says the payment service is unavailable | `NOVAPAY_PRIVATE_KEY` is missing or malformed. Re-paste the PEM. |
-| Health check never passes | Check the deploy logs; usually a missing `SECRET_KEY`. |
+| Health check fails | Read the deploy logs. A crash at start-up prints its reason there. |
+| `400 Bad Request` | The site is opened through a custom domain (see step 4). |
+| `Please enter a correct username and password` for a demo account | Its password variable is missing. Set it and redeploy. |
+| "The payment service is not responding" | `NOVAPAY_PRIVATE_KEY` is missing or incomplete. The logs name the reason. |
+| After paying, the browser goes to `https://localhost` | The service was not redeployed after the domain was generated. |
+| Orders disappear after a deploy | There is no volume at `/data`. |
