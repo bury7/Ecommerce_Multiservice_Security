@@ -1,0 +1,2 @@
+# Scan reports, not source code: keep them out of the language statistics.
+evidence/** linguist-vendored

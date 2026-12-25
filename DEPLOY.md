@@ -1,5 +1,8 @@
 # Deploying to Railway
 
+The live shop, <https://ecommercemultiservicesecurity.up.railway.app>, was set up with these
+steps.
+
 Deploy only the hardened **`main`** branch. `main-vuln` is deliberately vulnerable; its
 entrypoint and settings both stop as soon as they detect Railway.
 

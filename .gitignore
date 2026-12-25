@@ -227,7 +227,7 @@ staticfiles/
 # Payment keys never belong in git, not even test ones
 *.pem
 
-# Claude Code's working notes
+# Local working notes
 .superpowers/
 
 lab.sqlite3*
