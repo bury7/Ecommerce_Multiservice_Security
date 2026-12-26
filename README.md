@@ -164,9 +164,9 @@ The same attack against both versions. Open an item to see the screenshots.
 The search text was pasted into raw SQL, so a `UNION` payload lists every password hash. On `main`, `sqlmap` finds nothing to inject.
 
 <table>
-<tr><th><code>main-vuln</code>: UNION dumps password hashes</th><th><code>main</code>: sqlmap: not injectable</th></tr>
+<tr><th><code>main-vuln</code>: UNION query on the user table is accepted</th><th><code>main</code>: sqlmap: not injectable</th></tr>
 <tr>
-<td valign="top"><img src="evidence/vuln/images/29-sqli-burp-union-dump.png" width="430" alt="V1 on main-vuln: UNION dumps password hashes"></td>
+<td valign="top"><img src="evidence/vuln/images/29-sqli-burp-union-dump.png" width="430" alt="V1 on main-vuln: UNION query on the user table is accepted"></td>
 <td valign="top"><img src="evidence/fix/images/30-sqli-sqlmap-dump.png" width="430" alt="V1 on main: sqlmap: not injectable"></td>
 </tr>
 </table>
