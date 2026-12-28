@@ -140,7 +140,7 @@ Exploited on `main-vuln`, fixed on `main`. Severity follows CVSS v3.1.
 | V2 | gunicorn 21.2.0, CVE-2024-1135 | A03 Supply Chain | **High** 7.5 | [`pyproject.toml`](pyproject.toml) | gunicorn 27.0.1 or newer |
 | V3 | Any customer can open any order (IDOR) | A01 Access Control | **High** 7.1 | [`views/orders.py`](src/shop/views/orders.py) | Orders filtered by owner, others get 404 |
 | V4 | Cart trusts the price sent by the browser | A06 Insecure Design | Medium 6.5 | [`cart.py`](src/shop/services/cart.py) | Catalogue price only |
-| V5 | A failed payment never returns the stock | A10 Exceptions | Medium 6.5 | [`services/orders.py`](src/shop/services/orders.py) | Stock released on failure |
+| V5 | A failed payment keeps the stock reserved | A10 Exceptions | Medium 6.5 | [`services/orders.py`](src/shop/services/orders.py) | Stock released on failure |
 | V6 | Passwords hashed with MD5 | A04 Cryptography | Medium 5.9 | [`settings.py`](src/config/settings.py) | PBKDF2, 1,500,000 rounds |
 | V7 | Stored XSS in reviews | A05 Injection | Medium 5.4 | [`product.html`](src/shop/templates/shop/product.html) | Output escaped |
 | V8 | `DEBUG` left on | A02 Misconfiguration | Medium 5.3 | [`settings.py`](src/config/settings.py) | Off, generic error page |
@@ -204,9 +204,9 @@ Adding `price=1.00` to the request set the price that the shop charged. On `main
 </details>
 
 <details>
-<summary><b>V5: Stock lost on a failed payment</b></summary>
+<summary><b>V5: Stock held after a failed payment</b></summary>
 
-When NovaPay failed during checkout, the reserved stock was never returned, so failed orders could empty the shop.
+When NovaPay failed during checkout, the stock stayed reserved until the cleanup job cancelled the order, at least 15 minutes later. A few accounts could hold all the stock without paying. On `main` it is returned at once.
 
 <table>
 <tr><th><code>main-vuln</code>: Stock not returned</th><th><code>main</code>: Stock returned</th></tr>
