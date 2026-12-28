@@ -145,8 +145,8 @@ Exploited on `main-vuln`, fixed on `main`. Severity follows CVSS v3.1.
 | V7 | Stored XSS in reviews | A05 Injection | Medium 5.4 | [`product.html`](src/shop/templates/shop/product.html) | Output escaped |
 | V8 | `DEBUG` left on | A02 Misconfiguration | Medium 5.3 | [`settings.py`](src/config/settings.py) | Off, generic error page |
 | V9 | Lockout bypass with `X-Forwarded-For` | A07 Authentication | Medium 5.3 | [`ip.py`](src/config/ip.py) | Forged header ignored |
-| V10 | CSP allows `unsafe-inline` | A05 Injection | Medium 4.3 | [`settings.py`](src/config/settings.py) | Only the shop's own files |
-| V11 | Logins and lockouts are not logged | A09 Logging | Low | [`apps.py`](src/shop/apps.py) | Every event logged |
+| V10 | CSP allows `unsafe-inline` | A02 Misconfiguration | Medium 4.3 | [`settings.py`](src/config/settings.py) | Only the shop's own files |
+| V11 | Logins and lockouts are not logged | A09 Logging | Low 3.7 | [`apps.py`](src/shop/apps.py) | Every event logged |
 
 A08 (Software and Data Integrity Failures) is not planted.
 
