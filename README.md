@@ -340,12 +340,12 @@ uv run --no-env-file ruff format --check .
 uv run --no-env-file ty check
 ```
 
-The 191 tests cover roles, login limits, the admin, the catalogue and cart, the payment flow
+The 192 tests cover roles, login limits, the admin, the catalogue and cart, the payment flow
 against a fake NovaPay, and the Railway configuration. CI runs all of this on every push to
 `main`, adds Bandit, pip-audit and Semgrep, and starts the Docker image in its local and its
 Railway mode.
 
-On `main-vuln` 16 tests fail. That is expected: they are the ones that check for the
+On `main-vuln` 17 tests fail. That is expected: they are the ones that check for the
 planted flaws.
 
 ```
