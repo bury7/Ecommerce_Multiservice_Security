@@ -62,6 +62,17 @@ def test_login_is_blocked_after_five_failures(seeded, client, url):
     assert "_auth_user_id" not in client.session
 
 
+def test_forged_address_does_not_reset_the_lockout(seeded, client):
+    wrong = {"username": "customer", "password": "wrong"}
+    codes = [
+        client.post(
+            "/accounts/login/", wrong, headers={"x-forwarded-for": f"10.0.0.{n}"}
+        ).status_code
+        for n in range(5)
+    ]
+    assert codes == [200, 200, 200, 200, 429]
+
+
 @pytest.mark.parametrize("url", ["/accounts/login/", "/admin/login/"])
 def test_one_address_cannot_try_many_accounts(seeded, client, url):
     for n in range(LOGINS_PER_ADDRESS):
