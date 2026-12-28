@@ -253,26 +253,22 @@ A `<script>` in a review ran for every visitor of the page. On `main` it is show
 
 Any error returned a full traceback with source code, paths and settings.
 
-<table>
-<tr><th><code>main-vuln</code>: Full traceback</th><th><code>main</code>: Generic page</th></tr>
-<tr>
-<td valign="top"><img src="evidence/vuln/images/32-debug-traceback.png" width="430" alt="V8 on main-vuln: Full traceback"></td>
-<td valign="top"><img src="evidence/fix/images/45-debug-generic-error.png" width="430" alt="V8 on main: Generic page"></td>
-</tr>
-</table>
+On `main` the same request returns a short 404 with no traceback, versions or paths.
+
+<img src="evidence/vuln/images/32-debug-traceback.png" width="430" alt="V8 on main-vuln: any error returns a full traceback">
 
 </details>
 
 <details>
 <summary><b>V9: Getting around the login lockout</b></summary>
 
-A new `X-Forwarded-For` value reset the counter, so passwords could be guessed without limit.
+A new `X-Forwarded-For` value reset the counter, so passwords could be guessed without limit. On `main` the forged header is ignored: the brute force no longer gets through, and the lockout returns a `429` that is written to the log.
 
 <table>
-<tr><th><code>main-vuln</code>: The counter resets</th><th><code>main</code>: The lockout holds</th></tr>
+<tr><th><code>main-vuln</code>: Every attempt returns 200</th><th><code>main</code>: Locked out (429), and logged</th></tr>
 <tr>
-<td valign="top"><img src="evidence/vuln/images/39-a07-xff-bypass.png" width="430" alt="V9 on main-vuln: The counter resets"></td>
-<td valign="top"><img src="evidence/fix/images/46-a07-xff-lockout.png" width="430" alt="V9 on main: The lockout holds"></td>
+<td valign="top"><img src="evidence/vuln/images/40-a07-intruder.png" width="430" alt="V9 on main-vuln: every brute-force request returns 200"></td>
+<td valign="top"><img src="evidence/fix/images/42-a09-no-logs.png" width="430" alt="V9 on main: the lockout returns 429 and is written to the log"></td>
 </tr>
 </table>
 
