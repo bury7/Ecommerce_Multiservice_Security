@@ -22,14 +22,4 @@ in [Before and after](../README.md#before-and-after).
 
 GitHub shows the HTML reports as source code. Download them to read them in a browser.
 
-Five screenshots in `fix/images` are kept for completeness but prove nothing:
-
-- `26-recon-ffuf`: ffuf used `http` on the HTTPS port, so every request failed. The HTTPS run is
-  [`fix/manual/recon-ffuf.json`](fix/manual/recon-ffuf.json); it did not record `301`
-  redirects, so it lists only the home page.
-- `31-xss-stored-alert`: only a "Not Found" page. See `31-xss-escaped-dom` instead.
-- `38-a07-lockout`: a copy of `42-a09-no-logs`.
-- `39-a07-xff-bypass` and `40-a07-intruder`: Burp shows the brute force failing over HTTPS
-  (connection errors). That the lockout fired - the `429` - is in the log, `42-a09-no-logs`.
-
 The hashes and passwords here belong to throwaway accounts of the local lab.
