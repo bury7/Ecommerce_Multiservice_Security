@@ -29,7 +29,7 @@ Five screenshots in `fix/images` are kept for completeness but prove nothing:
   redirects, so it lists only the home page.
 - `31-xss-stored-alert`: only a "Not Found" page. See `31-xss-escaped-dom` instead.
 - `38-a07-lockout`: a copy of `42-a09-no-logs`.
-- `39-a07-xff-bypass` and `40-a07-intruder`: the same picture of network errors, not of a
-  lockout. See `46-a07-xff-lockout` instead.
+- `39-a07-xff-bypass` and `40-a07-intruder`: Burp shows the brute force failing over HTTPS
+  (connection errors). That the lockout fired - the `429` - is in the log, `42-a09-no-logs`.
 
 The hashes and passwords here belong to throwaway accounts of the local lab.
