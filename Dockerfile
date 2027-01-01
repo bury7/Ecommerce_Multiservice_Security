@@ -1,4 +1,4 @@
-FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS base
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS base
 ENV PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH LAB_DATA_DIR=/data
 WORKDIR /app
 
